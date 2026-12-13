@@ -11,6 +11,11 @@ const ai = require('./lib/ai');
 const match = require('./lib/match');
 
 const app = express();
+app.use((req,res,next)=>{
+  res.set('Content-Security-Policy', "script-src 'self' https://cdn.jsdelivr.net https://unpkg.com 'wasm-unsafe-eval'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
+  next();
+});
+require('./lib/import-api')(app,express);
 /* 50mb：590 个镜头的草稿（含关键帧 data URL）一次 PUT 可能超过 10mb；
    单人自用部署，服务端只做 JSON 解析，不存文件。 */
 app.use(express.json({ limit: '50mb' }));

@@ -32,7 +32,7 @@ fillEmotionSelects();
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmtTime = s => { s = Math.max(0, Math.round(s||0)); const m = Math.floor(s/60), ss = String(s%60).padStart(2,'0'); return String(m).padStart(2,'0') + ':' + ss; };
-const parseTime = t => { const p = String(t||'0').split(':').map(Number); return p.length===2 ? p[0]*60+p[1] : (p[0]||0); };
+const parseTime = t => { const p = String(t||'0').split(':').map(Number); return p.length===3 ? p[0]*3600+p[1]*60+p[2] : p.length===2 ? p[0]*60+p[1] : (p[0]||0); };
 
 async function api(path, opts) {
   const res = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...(opts || {}) });
@@ -162,13 +162,13 @@ function shotCard(s, i){
   const extracted = isExtracted(s);
   const extractedBadge = extracted ? ' <span class="badge extracted">已提炼</span>' : '';
   const rows = FIELDS.map(f=>`<tr><td style="width:90px">${FIELD_LABEL[f]}</td><td>${esc(s[f]||'待填写')}</td></tr>`).join('');
-  return `<article class="shot" data-id="${s.id}">
+  return `<article class="shot" data-id="${esc(s.id)}">
     <div class="shot-head">
-      ${s.thumb ? `<img class="thumb" src="${s.thumb}" alt="关键帧" data-num="${i+1}" data-start="${esc(s.start||'')}" data-duration="${esc(s.duration??'')}" tabindex="0">` : '<div class="thumb" style="display:flex;align-items:center;justify-content:center;color:#999">无关键帧</div>'}
+      ${s.thumb ? `<img class="thumb" src="${esc(s.thumb)}" alt="关键帧" data-num="${i+1}" data-start="${esc(s.start||'')}" data-duration="${esc(s.duration??'')}" tabindex="0">` : '<div class="thumb" style="display:flex;align-items:center;justify-content:center;color:#999">无关键帧</div>'}
       <div style="flex:1"><strong>#${i+1} ${esc(s.title)}</strong>${sample}${ai}${extractedBadge}<br>
       <span class="kbd">开始 ${esc(s.start||'')} · 时长 ${esc(s.duration??'')} 秒 · 情绪 ${esc(s.emotion||'')}</span><br>
       <span class="kbd">${esc(s.dialogue||'')}</span></div>
-      <div class="row"><button data-edit-shot="${s.id}">编辑</button><button data-del-shot="${s.id}">删除</button><button data-extract="${s.id}" ${extracted ? 'disabled' : ''}>${extracted ? '已提炼 ✓' : '提炼到知识库'}</button></div>
+      <div class="row"><button data-edit-shot="${esc(s.id)}">编辑</button><button data-del-shot="${esc(s.id)}">删除</button><button data-extract="${esc(s.id)}" ${extracted ? 'disabled' : ''}>${extracted ? '已提炼 ✓' : '提炼到知识库'}</button></div>
     </div>
     <table style="margin-top:10px">${rows}</table>
   </article>`;
@@ -221,13 +221,18 @@ async function shotToKnowledgeAI(s){
 /* 是否已提炼：知识库里已有按同一规则生成的标题（与批量存入 / 草稿存知识库的去重同一判断，
    只读 db.shots / db.knowledge 实时推导，不改数据库结构；提炼成功后 refreshData + 重绘即可立即显示） */
 function isExtracted(s){
-  return db.knowledge.some(k => k.title === shotToKnowledge(s).title);
+  if (s.id?.startsWith('lp_') && db.knowledge.some(k=>{
+    const origin=(k.desc||'').split('\n来源 · ')[1];
+    return origin?.startsWith(s.title+' ') && origin.includes('@'+s.start);
+  })) return true;
+  const title=shotToKnowledge(s).title;
+  return db.knowledge.some(k => k.title === title);
 }
 /* 当前拉片库列表（与 renderShots 同一套搜索 + 情绪筛选） */
 function filteredShots(){
   const q = (document.getElementById('shotSearch').value||'').toLowerCase();
   const em = document.getElementById('shotFilterEmotion').value;
-  return db.shots.filter(s => (!em || s.emotion===em) && (!q || [s.title,s.content,s.dialogue,s.shotSize,s.emotion].join(' ').toLowerCase().includes(q)));
+  return db.shots.filter(s => (!em || String(s.emotion).split(/[、，,／/|\s]+/).includes(em)) && (!q || [s.title,s.content,s.dialogue,s.shotSize,s.emotion,s.why,s.start,s.movement,s.transition].join(' ').toLowerCase().includes(q)));
 }
 function renderShots(){
   const list = filteredShots();
@@ -248,6 +253,7 @@ document.getElementById('batchExtract').addEventListener('click', async () => {
     const existing = new Set(db.knowledge.map(k => k.title));
     let saved = 0, skipped = 0;
     for (const s of list) {
+      if(isExtracted(s)){ skipped++; continue; }
       const { rec } = await shotToKnowledgeAI(s); /* AI 失败时该条自动回退到模板，不中断整批 */
       if (existing.has(rec.title)) { skipped++; continue; }
       await api('/api/knowledge', { method: 'POST', body: JSON.stringify(rec) });
@@ -304,7 +310,7 @@ document.getElementById('shotList').addEventListener('click', async e => {
 function renderKnowledge(){
   const q = (document.getElementById('knowSearch').value||'').toLowerCase();
   const em = document.getElementById('knowFilterEmotion').value;
-  const list = db.knowledge.filter(k => (!em || k.emotion===em) && (!q || [k.title,k.desc,(k.tags||[]).join(' ')].join(' ').toLowerCase().includes(q)));
+  const list = db.knowledge.filter(k => (!em || String(k.emotion).split(/[、，,／/|\s]+/).includes(em)) && (!q || [k.title,k.desc,k.scene,k.rhythm,(k.tags||[]).join(' ')].join(' ').toLowerCase().includes(q)));
   document.getElementById('knowCount').textContent = `共 ${db.knowledge.length} 条`;
   /* 知识库为空时禁用导出按钮，避免下载空文件 */
   document.getElementById('knowExportTxt').disabled = !db.knowledge.length;
@@ -314,7 +320,7 @@ function renderKnowledge(){
     <span class="kbd">情绪 ${esc(k.emotion)} · 场景 ${esc(k.scene||'—')} · 节奏 ${esc(k.rhythm)}</span><br>
     ${(k.tags||[]).map(t=>`<span class="tag">${esc(t)}</span>`).join('')}
     <p>${esc(k.desc||'')}</p>
-    <div class="row"><button data-edit-know="${k.id}">编辑</button><button data-del-know="${k.id}">删除</button></div>
+    <div class="row"><button data-edit-know="${esc(k.id)}">编辑</button><button data-del-know="${esc(k.id)}">删除</button></div>
   </article>`).join('') : '<p class="muted">没有符合条件的规律。</p>';
 }
 document.getElementById('knowSearch').addEventListener('input', renderKnowledge);
@@ -666,12 +672,12 @@ function renderDraft(){
   updateScrubber();
   if(!d || !d.shots.length){ document.getElementById('draftList').innerHTML = '<p class="muted">还没有切分好的镜头草稿。</p>'; return; }
   /* 草稿行的编号 i 是整份草稿里的全局序号（顺序预填按它找邻居），分段只分组显示，不重编号 */
-  const shotRow = (s,i)=>`<article class="shot" data-draft-row="${s.id}">
+  const shotRow = (s,i)=>`<article class="shot" data-draft-row="${esc(s.id)}">
     <div class="shot-head">
-      ${s.thumb?`<img class="thumb" src="${s.thumb}" alt="关键帧" data-num="${i+1}" data-start="${esc(s.start)}" data-duration="${esc(s.duration)}" tabindex="0">`:''}
+      ${s.thumb?`<img class="thumb" src="${esc(s.thumb)}" alt="关键帧" data-num="${i+1}" data-start="${esc(s.start)}" data-duration="${esc(s.duration)}" tabindex="0">`:''}
       <div style="flex:1"><strong>#${i+1} 开始 ${esc(s.start)}</strong> <span class="kbd">时长 ${esc(s.duration)} 秒</span>
       ${s.aiFilled?' <span class="badge ai">AI预填</span>':''}${s.subtitleSource?` <span class="badge">字幕来源：${esc(s.subtitleSource)}</span>`:''}</div>
-      <div class="row"><input type="checkbox" data-check="${s.id}" ${s.checked!==false?'checked':''} style="width:20px;height:20px"><button data-heuristic="${s.id}" title="看关键帧图片，只补能“看出来”的画面类字段：景别、机位、构图、光线、画面内容、人物动作、情绪。" ${aiBusy.has('h:'+s.id)?'disabled':''}>${aiBusy.has('h:'+s.id)?'分析中…':'识图预填'}</button><button data-sequence="${s.id}" title="看当前镜头和前后镜头、结合对白，推测转场方式、蒙太奇运用和“为什么这样用”（标“推测”，请核对）。" ${aiBusy.has('s:'+s.id)?'disabled':''}>${aiBusy.has('s:'+s.id)?'预填中…':'顺序预填'}</button><button data-recapture="${s.id}" title="先把上方原视频预览拖到想要的画面并暂停，再点此按钮：用预览当前画面替换该镜头的关键帧截图。开始时间、时长和分析字段不变。">重截关键帧</button><button data-extract-draft="${s.id}">存知识库</button><button data-del-draft="${s.id}">删除此镜</button></div>
+      <div class="row"><input type="checkbox" data-check="${esc(s.id)}" ${s.checked!==false?'checked':''} style="width:20px;height:20px"><button data-heuristic="${esc(s.id)}" title="看关键帧图片，只补能“看出来”的画面类字段：景别、机位、构图、光线、画面内容、人物动作、情绪。" ${aiBusy.has('h:'+s.id)?'disabled':''}>${aiBusy.has('h:'+s.id)?'分析中…':'识图预填'}</button><button data-sequence="${esc(s.id)}" title="看当前镜头和前后镜头、结合对白，推测转场方式、蒙太奇运用和“为什么这样用”（标“推测”，请核对）。" ${aiBusy.has('s:'+s.id)?'disabled':''}>${aiBusy.has('s:'+s.id)?'预填中…':'顺序预填'}</button><button data-recapture="${esc(s.id)}" title="先把上方原视频预览拖到想要的画面并暂停，再点此按钮：用预览当前画面替换该镜头的关键帧截图。开始时间、时长和分析字段不变。">重截关键帧</button><button data-extract-draft="${esc(s.id)}">存知识库</button><button data-del-draft="${esc(s.id)}">删除此镜</button></div>
     </div>
     <div class="shot-fields">${FIELDS.map(f=>draftField(s,f)).join('')}</div>
   </article>`;

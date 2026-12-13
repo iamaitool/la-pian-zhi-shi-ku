@@ -14,11 +14,32 @@
 </header>
 <nav>
   <button data-page="import">视频导入</button>
+  <button data-page="json">AI 拉片导入</button>
   <button data-page="shots" class="active">拉片库</button>
   <button data-page="knowledge">视听语言知识库</button>
   <button data-page="storyboard">剧本转分镜</button>
 </nav>
 <main>
+  <section id="page-json" class="page">
+    <div class="card">
+      <h2>AI 拉片专家 · JSON 导入</h2>
+      <p>推荐选择 master.json，镜头与知识卡会一起存入，原始分析留在下方档案。也支持单独导入 shots.json 或 knowledge.json。</p>
+      <p style="color:#b86426">镜头与知识卡写入后公开可读写。原始档案仅授权后可查看。相同记录会跳过，不覆盖手动修改。</p>
+      <p id="lpMsg" role="status" aria-live="polite"></p>
+      <form id="lpLogin" hidden>
+        <p>首次使用请从 Render 的 Environment 复制 LAPIAN_ACCESS_KEY。此浏览器授权 30 天。</p>
+        <div class="row"><input id="lpKey" autocomplete="off" type="password" placeholder="导入访问码" required><button class="primary">授权导入</button></div>
+      </form>
+      <div id="lpPanel" hidden>
+        <div class="row"><input id="lpFile" type="file" accept=".json,application/json" aria-label="选择 JSON 文件"><button id="lpLogout">退出授权</button></div>
+        <textarea id="lpText" rows="6" style="width:100%;margin:14px 0" placeholder="也可以在此粘贴 JSON，单次最多 3 MB" aria-label="拉片 JSON"></textarea>
+        <div class="row"><button id="lpPreview">校验并预览</button><button id="lpSave" class="primary" disabled>确认写入 Neon</button><button id="lpClear">清空输入</button></div>
+        <p id="lpStats" style="white-space:pre-wrap;overflow-wrap:anywhere"></p>
+        <h3>最近 50 次导入</h3>
+        <div id="lpHistory"></div>
+      </div>
+    </div>
+  </section>
   <section id="page-shots" class="page active">
     <div class="card">
       <h2>拉片库 <span class="muted" id="shotCount"></span> <button type="button" class="help-btn" data-help="shots" aria-label="拉片库帮助">?</button></h2>
@@ -198,5 +219,6 @@
 <div id="hoverPreview"><img alt="关键帧大图"><div class="meta"></div></div>
 <script src="/match.js"></script>
 <script src="app.js"></script>
+<script src="lapian.js"></script>
 </body>
 </html>
