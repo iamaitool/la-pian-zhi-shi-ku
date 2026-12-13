@@ -83,7 +83,7 @@ async function saveDraftToServer() {
   draftServerSaving = true; draftServerDirty = false; draftLastServerSaveAt = Date.now();
   draftSaveStatus('保存中…');
   try {
-    await api('/api/import-drafts/current', { method: 'PUT', body: JSON.stringify(db.draft) });
+    await api('/api/import-drafts/current?ack=1', { method: 'PUT', body: JSON.stringify(db.draft) });
     draftSaveStatus('已保存到服务器 ' + (db.draft.savedAt || ''), true);
     refreshDbSize();
   } catch (e) {
@@ -131,12 +131,8 @@ async function loadDraftFromServer() {
 async function deleteDraftFromServer() {
   try { await api('/api/import-drafts/current', { method: 'DELETE' }); } catch (e) {}
 }
-async function refreshData() {
-  const [shots, knowledge, history] = await Promise.all([
-    api('/api/shots'), api('/api/knowledge'), api('/api/storyboards'),
-  ]);
-  db.shots = shots; db.knowledge = knowledge; Works.categories(); db.history = history;
-}
+const refreshData=()=>Pages.refresh();
+const hasRule=title=>api('/api/has-rule?title='+encodeURIComponent(title));
 let aiConfigured = false; /* 服务端 AI 是否已配置（由健康检查更新）；未配置时提炼直接用本地模板，不发 AI 请求 */
 async function refreshHealth() {
   try {
@@ -219,47 +215,29 @@ async function shotToKnowledgeAI(s){
   }
 }
 /* 是否已提炼：知识库里已有按同一规则生成的标题（与批量存入 / 草稿存知识库的去重同一判断，
-   只读 db.shots / db.knowledge 实时推导，不改数据库结构；提炼成功后 refreshData + 重绘即可立即显示） */
-function isExtracted(s){
-  if (s.id?.startsWith('lp_') && db.knowledge.some(k=>{
-    const origin=(k.desc||'').split('\n来源 · ')[1];
-    return origin?.startsWith(s.title+' ') && origin.includes('@'+s.start);
-  })) return true;
-  const title=shotToKnowledge(s).title;
-  return db.knowledge.some(k => k.title === title);
-}
-/* 当前拉片库列表（与 renderShots 同一套搜索 + 情绪筛选） */
-function filteredShots(){
-  const q = (document.getElementById('shotSearch').value||'').toLowerCase();
-  const em = document.getElementById('shotFilterEmotion').value;
-  return db.shots.filter(s => (!em || String(s.emotion).split(/[、，,／/|\s]+/).includes(em)) && (!q || [s.title,s.content,s.dialogue,s.shotSize,s.emotion,s.why,s.start,s.movement,s.transition,s.composition,s.lighting,s.montage,Works.text(s.deep?.analysis)].join(' ').toLowerCase().includes(q)));
-}
-function renderShots(){
-  const list = filteredShots();
-  document.getElementById('shotCount').textContent = `共 ${db.shots.length} 条`;
-  document.getElementById('shotList').innerHTML = list.length ? list.map(shotCard).join('') : '<p class="muted">没有符合条件的镜头。</p>';
-}
-document.getElementById('shotSearch').addEventListener('input', renderShots);
-document.getElementById('shotFilterEmotion').addEventListener('change', renderShots);
+   详情读取时由服务端核实关联关系和全库标题） */
+function isExtracted(s){return !!s.extracted}
+function renderShots(){return Pages.load('shots')}
 /* 一键批量存入知识库：按当前列表逐条存入，标题已存在则跳过 */
 document.getElementById('batchExtract').addEventListener('click', async () => {
   const btn = document.getElementById('batchExtract');
-  const list = filteredShots();
+  let list;
+  try{list=await Pages.matching()}catch(e){alert(e.message);return}
   if (!list.length) { alert('当前列表没有可存入的拉片。'); return; }
-  if (!confirm(`将把当前列表的 ${list.length} 条拉片存入知识库，确定吗？`)) return;
+  if (!confirm(`将把全部筛选结果的 ${list.length} 条拉片存入知识库，确定吗？`)) return;
   btn.disabled = true; btn.textContent = aiConfigured ? 'AI 生成中…' : '正在存入…';
   try {
-    await refreshData(); /* 拿最新的知识库标题，避免重复存入 */
-    const existing = new Set(db.knowledge.map(k => k.title));
+    const existing = new Set();
     let saved = 0, skipped = 0;
-    for (const s of list) {
+    for (const id of list) {
+      const s=await Pages.record('shots',id);
       if(isExtracted(s)){ skipped++; continue; }
       const { rec } = await shotToKnowledgeAI(s); /* AI 失败时该条自动回退到模板，不中断整批 */
-      if (existing.has(rec.title)) { skipped++; continue; }
+      if (existing.has(rec.title)||await hasRule(rec.title)) { skipped++; continue; }
       await api('/api/knowledge', { method: 'POST', body: JSON.stringify(rec) });
       existing.add(rec.title); saved++;
     }
-    await refreshData(); renderKnowledge();
+    await refreshData();
     alert(`已存入 ${saved} 条，跳过 ${skipped} 条（已存在）。`);
   } catch (err) {
     alert('批量存入失败：' + String(err.message || err));
@@ -268,7 +246,7 @@ document.getElementById('batchExtract').addEventListener('click', async () => {
 document.getElementById('clearSamples').addEventListener('click', async () => {
   if(!confirm('只删除标记为“示例”的拉片和知识条目，你自己的数据不会被删。确定吗？')) return;
   await api('/api/clear-samples', { method: 'POST', body: '{}' });
-  await refreshData(); renderShots(); renderKnowledge();
+  await refreshData();
 });
 document.getElementById('shotForm').addEventListener('submit', async e => {
   e.preventDefault();
@@ -281,7 +259,7 @@ document.getElementById('shotForm').addEventListener('submit', async e => {
   const submit = async () => {
     if (id) await api('/api/shots/' + id, { method: 'PUT', body: JSON.stringify(rec) });
     else await api('/api/shots', { method: 'POST', body: JSON.stringify(rec) });
-    await refreshData(); e.target.reset(); document.getElementById('shotId').value=''; renderShots();
+    e.target.reset(); document.getElementById('shotId').value=''; renderShots();
   };
   if (file) { const r = new FileReader(); r.onload = () => { rec.thumb = r.result; submit().catch(err => alert(err.message)); }; r.readAsDataURL(file); }
   else submit().catch(err => alert(err.message));
@@ -290,7 +268,7 @@ function v(id){ return document.getElementById(id).value.trim(); }
 document.getElementById('shotReset').addEventListener('click', () => { document.getElementById('shotForm').reset(); document.getElementById('shotId').value=''; });
 document.getElementById('shotList').addEventListener('click', async e => {
   const del = e.target.closest('[data-del-shot]'); const ed = e.target.closest('[data-edit-shot]'); const ex = e.target.closest('[data-extract]');
-  if(del){ if(confirm('删除这条拉片？')){ await api('/api/shots/' + del.dataset.delShot, { method: 'DELETE' }); await refreshData(); renderShots(); } }
+  if(del){ if(confirm('删除这条拉片？')){ await api('/api/shots/' + del.dataset.delShot, { method: 'DELETE' }); await refreshData(); } }
   if(ed){ const s=db.shots.find(x=>x.id===ed.dataset.editShot); if(!s) return; document.getElementById('shotId').value=s.id;
     const map={title:'f-title',start:'f-start',duration:'f-duration',emotion:'f-emotion',shotSize:'f-shotSize',camera:'f-camera',composition:'f-composition',movement:'f-movement',lighting:'f-lighting',content:'f-content',action:'f-action',dialogue:'f-dialogue',music:'f-music',sfx:'f-sfx',transition:'f-transition',montage:'f-montage',why:'f-why'};
     Object.entries(map).forEach(([k,el])=>document.getElementById(el).value=s[k]??''); window.scrollTo({top:0,behavior:'smooth'}); }
@@ -299,62 +277,50 @@ document.getElementById('shotList').addEventListener('click', async e => {
     const fail = () => { btn.textContent = '提炼失败'; setTimeout(()=>{ btn.disabled = false; btn.textContent = '提炼到知识库'; }, 1800); };
     try {
       const { rec } = await shotToKnowledgeAI(s); /* AI 失败时自动回退到本地模板 */
-      await refreshData(); /* 拿最新知识库标题，已在库里的不重复存 */
-      if (db.knowledge.some(k => k.title === rec.title)) { renderShots(); return; } /* 已在库里：直接重绘显示 已提炼 徽标 */
+      if (await hasRule(rec.title)) { renderShots(); return; } /* 已在库里：直接重绘显示 已提炼 徽标 */
       await api('/api/knowledge', { method: 'POST', body: JSON.stringify(rec) });
-      await refreshData(); renderKnowledge(); renderShots(); /* 成功后立即重绘，显示 已提炼 徽标 */
+      await refreshData(); /* 成功后立即重绘，显示 已提炼 徽标 */
     } catch (err) { fail(); } }
 });
 
 /* ---- knowledge ---- */
-function renderKnowledge(){
-  const q = (document.getElementById('knowSearch').value||'').toLowerCase();
-  const em = document.getElementById('knowFilterEmotion').value;
-  const list = db.knowledge.filter(k => (!document.getElementById("category").value || k.deep?.category===document.getElementById("category").value) && (!em || String(k.emotion).split(/[、，,／/|\s]+/).includes(em)) && (!q || [k.title,k.desc,Works.text(k.deep),k.scene,k.rhythm,(k.tags||[]).join(' ')].join(' ').toLowerCase().includes(q)));
-  document.getElementById('knowCount').textContent = `共 ${db.knowledge.length} 条`;
-  /* 知识库为空时禁用导出按钮，避免下载空文件 */
-  document.getElementById('knowExportTxt').disabled = !db.knowledge.length;
-  document.getElementById('knowExportMd').disabled = !db.knowledge.length;
-  document.getElementById('knowList').innerHTML = list.length ? list.map(k=>`<article class="shot" data-id="${esc(k.id)}">
+function knowledgeCard(k){return `<article class="shot" data-id="${esc(k.id)}">
     <strong>${esc(k.title)}</strong>${k.sample?' <span class="badge">示例</span>':''}<br>
     <span class="kbd">情绪 ${esc(k.emotion)} · 场景 ${esc(k.scene||'—')} · 节奏 ${esc(k.rhythm)}</span><br>
     ${(k.tags||[]).map(t=>`<span class="tag">${esc(t)}</span>`).join('')}
     <p>${esc(k.desc||'')}</p>${Works.extra(k)}
     <div class="row"><button data-edit-know="${esc(k.id)}">编辑</button><button data-del-know="${esc(k.id)}">删除</button></div>
-  </article>`).join('') : '<p class="muted">没有符合条件的规律。</p>';
-}
-document.getElementById('knowSearch').addEventListener('input', renderKnowledge);
-document.getElementById('knowFilterEmotion').addEventListener('change', renderKnowledge);
-
+  </article>`}
+function renderKnowledge(){return Pages.load('knowledge')}
 /* ---- knowledge export：一键导出全部规律（不受搜索/筛选影响），本地下载，无需走服务端 ---- */
 function knowledgeExportName(ext){ const d=new Date(); const p=n=>String(n).padStart(2,'0'); return `视听语言知识库-${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}.${ext}`; }
 function downloadTextFile(filename, text, type){ const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([text],{type})); a.download=filename; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href), 1000); }
 function knowledgeMetaLine(k){ const parts=[]; if(k.emotion) parts.push('情绪：'+k.emotion); if(k.scene) parts.push('场景：'+k.scene); if(k.rhythm) parts.push('节奏：'+k.rhythm); return parts.join(' · '); }
-function knowledgeToTxt(){
+function knowledgeToTxt(items){
   const date=new Date().toISOString().slice(0,10);
-  return `视听语言知识库（共 ${db.knowledge.length} 条，导出于 ${date}）\n\n` + db.knowledge.map(k=>
+  return `视听语言知识库（共 ${items.length} 条，导出于 ${date}）\n\n` + items.map(k=>
     ['【'+k.title+'】', knowledgeMetaLine(k), (k.tags||[]).length ? '标签：'+k.tags.join('、') : '', k.desc||'',Works.text(k.deep)].filter(Boolean).join('\n')
   ).join('\n\n----------------\n\n');
 }
-function knowledgeToMd(){
+function knowledgeToMd(items){
   const date=new Date().toISOString().slice(0,10);
-  return `# 视听语言知识库\n\n共 ${db.knowledge.length} 条，导出于 ${date}\n\n` + db.knowledge.map(k=>
+  return `# 视听语言知识库\n\n共 ${items.length} 条，导出于 ${date}\n\n` + items.map(k=>
     ['## '+k.title, knowledgeMetaLine(k), (k.tags||[]).length ? '标签：'+k.tags.map(t=>'`'+t+'`').join(' ') : '', k.desc||'',Works.text(k.deep)].filter(Boolean).join('\n\n')
   ).join('\n\n---\n\n');
 }
-document.getElementById('knowExportTxt').addEventListener('click', () => { if(!db.knowledge.length) return alert('知识库是空的，没有可导出的规律。'); downloadTextFile(knowledgeExportName('txt'), knowledgeToTxt(), 'text/plain;charset=utf-8'); });
-document.getElementById('knowExportMd').addEventListener('click', () => { if(!db.knowledge.length) return alert('知识库是空的，没有可导出的规律。'); downloadTextFile(knowledgeExportName('md'), knowledgeToMd(), 'text/markdown;charset=utf-8'); });
+document.getElementById('knowExportTxt').addEventListener('click', async () => { const items=await api('/api/knowledge'); if(!items.length) return alert('知识库是空的，没有可导出的规律。'); downloadTextFile(knowledgeExportName('txt'), knowledgeToTxt(items), 'text/plain;charset=utf-8'); });
+document.getElementById('knowExportMd').addEventListener('click', async () => { const items=await api('/api/knowledge'); if(!items.length) return alert('知识库是空的，没有可导出的规律。'); downloadTextFile(knowledgeExportName('md'), knowledgeToMd(items), 'text/markdown;charset=utf-8'); });
 document.getElementById('knowForm').addEventListener('submit', async e => {
   e.preventDefault(); const id=document.getElementById('k-id').value;
   const rec={title:v('k-title'),emotion:v('k-emotion'),scene:v('k-scene'),rhythm:v('k-rhythm'),tags:v('k-tags').split(/[,，]/).map(s=>s.trim()).filter(Boolean),desc:v('k-desc'),sample:false};
   if(id) await api('/api/knowledge/' + id, { method: 'PUT', body: JSON.stringify(rec) });
   else await api('/api/knowledge', { method: 'POST', body: JSON.stringify(rec) });
-  await refreshData(); e.target.reset(); document.getElementById('k-id').value=''; renderKnowledge();
+  e.target.reset(); document.getElementById('k-id').value=''; renderKnowledge();
 });
 document.getElementById('knowReset').addEventListener('click', () => { document.getElementById('knowForm').reset(); document.getElementById('k-id').value=''; });
 document.getElementById('knowList').addEventListener('click', async e => {
   const del=e.target.closest('[data-del-know]'); const ed=e.target.closest('[data-edit-know]');
-  if(del){ if(confirm('删除这条规律？')){ await api('/api/knowledge/' + del.dataset.delKnow, { method: 'DELETE' }); await refreshData(); renderKnowledge(); } }
+  if(del){ if(confirm('删除这条规律？')){ await api('/api/knowledge/' + del.dataset.delKnow, { method: 'DELETE' }); await refreshData(); } }
   if(ed){ const k=db.knowledge.find(x=>x.id===ed.dataset.editKnow); if(!k) return; document.getElementById('k-id').value=k.id;
     document.getElementById('k-title').value=k.title; document.getElementById('k-emotion').value=k.emotion; document.getElementById('k-scene').value=k.scene||'';
     document.getElementById('k-rhythm').value=k.rhythm; document.getElementById('k-tags').value=(k.tags||[]).join(', '); document.getElementById('k-desc').value=k.desc||''; window.scrollTo({top:0,behavior:'smooth'}); }
@@ -413,10 +379,10 @@ document.getElementById('sbGenerate').addEventListener('click', async () => {
   const btn = document.getElementById('sbGenerate'); btn.disabled = true; btn.textContent = '生成中…';
   const saveHistory = async rows => {
     await api('/api/storyboards', { method: 'POST', body: JSON.stringify({ script, emotion, scene, rhythm, lines: script.split('\n').filter(Boolean).length, shots: rows }) });
-    await refreshData(); renderHistory();
+    await Pages.load('history');
   };
   try {
-    const out = await aiApi('/api/ai/storyboard', { script, emotion, sceneType: scene, rhythm, knowledge: db.knowledge.map(k=>({...k,desc:[k.desc,Works.text(k.deep)].filter(Boolean).join("\n")})) });
+    const out = await aiApi('/api/ai/storyboard', { script, emotion, sceneType: scene, rhythm });
     const rows = out.shots || [];
     renderStoryboardResult(rows);
     await saveHistory(rows);
@@ -425,7 +391,7 @@ document.getElementById('sbGenerate').addEventListener('click', async () => {
     if (/AI 未配置/.test(msg)) { alert(msg); return; } /* AI 未配置：明确提示，不编造、不生成 */
     /* AI 调用失败（超时/服务异常）：用本地规则按同一套加权打分直接生成，并明确标注不是 AI 结果 */
     try {
-      const rows = generateStoryboardLocal({ script, emotion, scene, rhythm, knowledge: db.knowledge.map(k=>({...k,desc:[k.desc,Works.text(k.deep)].filter(Boolean).join("\n")})) });
+      const rows = generateStoryboardLocal({ script, emotion, scene, rhythm, knowledge: (await api("/api/knowledge")).map(k=>({...k,desc:[k.desc,Works.text(k.deep)].filter(Boolean).join("\n")})) });
       renderStoryboardResult(rows, '本地规则生成：AI 调用失败（' + msg.slice(0, 80) + '），已按知识库加权匹配（情绪+3、场景+2、节奏+2、为什么+3）直接生成，未经 AI 润色；提示词为模板拼装，请自行调整。');
       await saveHistory(rows);
     } catch (e2) { alert('生成失败：' + msg); }
@@ -438,10 +404,10 @@ function renderHistory(){
 }
 /* 点击历史记录还原：把当时的剧本/情绪/场景/节奏填回表单，分镜表重新显示，
    复制全部和导出 TXT 都用还原后的内容。只读历史，不新增记录、不改历史。 */
-document.getElementById('sbHistory').addEventListener('click', e => {
+document.getElementById('sbHistory').addEventListener('click', async e => {
   const btn = e.target.closest('[data-history-id]');
   if(!btn) return;
-  const h = db.history.find(x => String(x.id) === String(btn.dataset.historyId));
+  const h = await Pages.record('history',btn.dataset.historyId);
   if(!h) return;
   document.getElementById('sb-script').value = h.script || '';
   document.getElementById('sb-emotion').value = h.emotion || '';
@@ -663,7 +629,19 @@ function draftField(d, f){
   }
   return `<div class="field"><label>${FIELD_LABEL[f]}</label><input data-draft="${d.id}" data-field="${f}" value="${esc(d[f]||'')}" placeholder="待填写"></div>`;
 }
+let draftPage=1;
 function renderDraft(){
+  const pager=document.getElementById('draftPager');
+  const last=Math.ceil((db.draft?.shots?.length||0)/12);
+  draftPage=Math.max(1,Math.min(draftPage,last));
+  pager.innerHTML=last>1?'<button type="button">上一页</button> 第 '+draftPage+' / '+last+' 页 · 批量操作仍按全部勾选镜头 <button type="button">下一页</button>':'';
+  if(last>1){
+    pager.firstChild.disabled=draftPage===1;pager.lastChild.disabled=draftPage===last;
+    pager.firstChild.onclick=()=>{draftPage--;scrubValue=(draftPage-1)*12+1;renderDraft();scrollToShot(scrubValue,false)};
+    pager.lastChild.onclick=()=>{draftPage++;scrubValue=(draftPage-1)*12+1;renderDraft();scrollToShot(scrubValue,false)};
+  }
+  const start=(draftPage-1)*12;
+
   const d = db.draft;
   document.getElementById('draftCount').textContent = d ? `共 ${d.shots.length} 个镜头 · ${d.phase||''}` : '暂无草稿';
   document.getElementById('importTitle').value = d ? d.title : '';
@@ -693,12 +671,12 @@ function renderDraft(){
         <span style="flex:1"></span>
         ${list.length && !saved ? `<button data-save-segment="${seg.index}">存入拉片库（本段）</button>` : ''}
         </div>
-        ${list.length ? list.map(x => shotRow(x.s, x.i)).join('') : '<p class="muted">本段还没有镜头。</p>'}
+        ${list.length ? list.filter(x=>x.i>=start&&x.i<start+12).map(x => shotRow(x.s, x.i)).join('') : '<p class="muted">本段还没有镜头。</p>'}
       </div>`;
     }).join('');
     return;
   }
-  document.getElementById('draftList').innerHTML = d.shots.map(shotRow).join('');
+  document.getElementById('draftList').innerHTML = d.shots.slice(start,start+12).map((s,i)=>shotRow(s,start+i)).join('');
 }
 document.getElementById('draftList').addEventListener('input', e => {
   const el = e.target.closest('[data-draft]'); if(!el) return;
@@ -720,7 +698,7 @@ document.getElementById('draftList').addEventListener('click', e => {
   const xd = e.target.closest('[data-extract-draft]'); if(xd){ extractDraftShot(xd.dataset.extractDraft, xd.closest('button')); return; }
   /* 点某条镜头时，滑轨同步到该镜头编号（删除/预填按钮已在上面处理并返回），原视频预览也跳到该镜头 */
   const row = e.target.closest('article.shot');
-  if(row){ const i = scrubRows().indexOf(row); if(i >= 0){ scrubValue = i + 1; updateScrubber(); previewSeekToShot(scrubValue); } }
+  if(row){ const i = scrubRows().indexOf(row); if(i >= 0){ scrubValue = (draftPage-1)*12 + i + 1; updateScrubber(); previewSeekToShot(scrubValue); } }
 });
 
 /* ---- 草稿单条存知识库：复用 shotToKnowledge（与拉片库单条提炼、批量存入同一生成逻辑），
@@ -731,10 +709,9 @@ async function extractDraftShot(id, btn){
   const done = msg => { if(!btn) return; btn.textContent = msg; setTimeout(()=>{ btn.disabled = false; btn.textContent = '存知识库'; }, 1800); };
   try {
     const { rec } = await shotToKnowledgeAI(s); /* AI 失败时自动回退到本地模板 */
-    await refreshData(); /* 拿最新的知识库标题，避免重复存入 */
-    if (db.knowledge.some(k => k.title === rec.title)) { done('已在库里 ✓'); return; }
+    if (await hasRule(rec.title)) { done('已在库里 ✓'); return; }
     await api('/api/knowledge', { method: 'POST', body: JSON.stringify(rec) });
-    await refreshData(); renderKnowledge();
+    await refreshData();
     done('已存入 ✓');
   } catch (err) {
     done('存入失败');
@@ -791,7 +768,8 @@ function updateScrubber(){
   document.getElementById('scrubNext').disabled = scrubValue >= n;
 }
 function scrollToShot(n, smooth){
-  const row = scrubRows()[n - 1]; if(!row) return;
+  if(draftPage!==Math.ceil(n/12)){draftPage=Math.ceil(n/12);renderDraft()}
+  const row = scrubRows()[(n-1)%12]; if(!row) return;
   /* 只滚 #draftList 容器内部：按目标行相对容器的位置算 scrollTop，整页不动 */
   const list = document.getElementById('draftList');
   const top = list.scrollTop + row.getBoundingClientRect().top - list.getBoundingClientRect().top - 8;
@@ -852,6 +830,7 @@ document.getElementById('draftList').addEventListener('scroll', () => {
     const rows = scrubRows();
     let idx = rows.findIndex(r => r.getBoundingClientRect().bottom > top);
     if(idx < 0) idx = rows.length - 1;
+    if(idx>=0)idx+=(draftPage-1)*12;
     if(idx >= 0 && idx + 1 !== scrubValue){ scrubValue = idx + 1; updateScrubber(); }
   });
 }, { passive: true });
@@ -859,7 +838,7 @@ document.getElementById('batchSave').addEventListener('click', async () => {
   if(!db.draft || !db.draft.shots.length) return alert('没有可保存的草稿。');
   const chosen = db.draft.shots.filter(s=>s.checked!==false).map(s=>{ const {checked, aiFilled, subtitleSource, ...rest} = s; return {...rest, sample:false}; });
   await api('/api/shots/batch', { method: 'POST', body: JSON.stringify({ shots: chosen }) });
-  db.draft = null; try{localStorage.removeItem(DRAFT_LS);}catch(e){} await deleteDraftFromServer(); draftSaveStatus(''); refreshDbSize(); renderDraft(); await refreshData(); renderShots();
+  db.draft = null; try{localStorage.removeItem(DRAFT_LS);}catch(e){} await deleteDraftFromServer(); draftSaveStatus(''); refreshDbSize(); renderDraft(); await refreshData();
   alert(`已存入拉片库 ${chosen.length} 个镜头，草稿已清除。`);
 });
 
@@ -877,7 +856,7 @@ async function saveSegmentShots(segIndex){
   if (seg) { seg.status = 'saved'; seg.shotCount = d.shots.filter(s => (s.segment ?? 0) === segIndex).length; }
   if (!d.shots.length) { db.draft = null; try{localStorage.removeItem(DRAFT_LS);}catch(e){} await deleteDraftFromServer(); draftSaveStatus(''); refreshDbSize(); }
   else saveDraft();
-  renderDraft(); await refreshData(); renderShots();
+  renderDraft(); await refreshData();
   alert(`第 ${segIndex + 1} 段已存入拉片库 ${chosen.length} 个镜头。`);
 }
 
@@ -1237,19 +1216,14 @@ document.addEventListener('keydown', e => {
   if(e.key === 'Escape' && document.getElementById('helpModal').style.display !== 'none') closeHelp();
 });
 
-/* ---- init ---- */
-(async () => {
-  /* 草稿优先从服务端恢复（下次打开仍是同样的镜头和数量）；服务端没有或
-     连不上时，才用本机 localStorage 缓存兜底。 */
+async function restoreDraft(){
   db.draft = (await loadDraftFromServer()) || loadDraftFromCache();
-  if (db.draft) saveDraftToLocal(); /* 服务端恢复的草稿，顺手同步一份到本机缓存 */
-  refreshDbSize();
-  try { await refreshData(); } catch (err) { alert('加载数据失败：' + err.message + '。请确认服务已启动、Neon 已配置。'); }
-  refreshHealth();
-  renderShots(); renderKnowledge(); renderHistory(); renderDraft();
-  if(db.draft && db.draft.shots.length){
-    const st=document.getElementById('importStatus'); st.style.display='block';
-    st.textContent = `检测到上次未完成的导入草稿（${db.draft.shots.length} 个镜头，${db.draft.phase||''}，保存于 ${db.draft.savedAt||''}）。草稿已保留，点“继续导入 / 恢复”可接着跑，或点“放弃这次导入”。`;
+  renderDraft();
+  if(db.draft?.shots.length){
+    const st=document.getElementById('importStatus');st.style.display='block';
+    st.textContent='已恢复 '+db.draft.shots.length+' 镜，请选择继续导入或放弃这次导入。';
     showResume();
   }
-})();
+}
+refreshHealth();
+renderShots();

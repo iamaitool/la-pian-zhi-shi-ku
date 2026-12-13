@@ -126,7 +126,8 @@ app.put('/api/import-drafts/current', asyncHandler(async (req, res) => {
   if (!Array.isArray(draft.shots)) return res.status(400).json({ error: '草稿格式不正确（缺少镜头列表）' });
   const size = Buffer.byteLength(JSON.stringify(draft), 'utf8');
   if (size > DRAFT_MAX_BYTES) return res.status(413).json({ error: `草稿太大（约 ${(size / 1048576).toFixed(1)} MB，超过 50 MB 上限），未保存到服务器；本机缓存仍保留，请分段存入拉片库后清除草稿再继续。` });
-  res.json(await store.saveDraft(draft));
+  await store.saveDraft(draft);
+  res.json(req.query.ack==='1'?{ok:true}:draft);
 }));
 app.delete('/api/import-drafts/current', asyncHandler(async (req, res) => {
   await store.deleteDraft();
@@ -153,7 +154,10 @@ app.post('/api/ai/storyboard', asyncHandler(async (req, res) => {
     const body = req.body || {};
     const lines = String(body.script || '').split('\n').map((s) => s.trim()).filter(Boolean);
     if (!lines.length) return res.status(400).json({ error: '剧本为空' });
-    const knowledge = Array.isArray(body.knowledge) ? body.knowledge : [];
+    const labels={category:'分类',principle:'原理',example:'原片案例',psychology:'观众心理',condition:'适用条件',mistake:'常见误区',formula:'创作公式',transfer:'迁移案例',camera:'镜头建议',sound:'声音建议',alternative:'替代拍法',reuse:'复用方法',prompt:'创作提示词'};
+    const knowledge = Array.isArray(body.knowledge) ? body.knowledge : (await store.list('knowledge_items')).map(k=>({
+      ...k,desc:[k.desc,...Object.keys(labels).filter(key=>k.deep?.[key]).map(key=>labels[key]+' · '+k.deep[key])].filter(Boolean).join('\n')
+    }));
     const pool = [];
     const poolKey = new Map();
     const perLine = lines.map((line, i) => {

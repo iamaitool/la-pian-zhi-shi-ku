@@ -6,3 +6,8 @@
 .depth{padding:4px 14px;background:#638cbd0d;border-left:3px solid #518e92;border-radius:5px}
 #workSearch{min-width:160px;flex:1}
 nav{flex-wrap:wrap}
+.pager{padding:12px 0;align-items:center;gap:12px}
+.compact .openRecord{width:100%;text-align:left;background:transparent;color:inherit;border:0;white-space:normal;overflow-wrap:anywhere;padding:6px 0}
+.openRecord span{float:right;color:#196b68;font-weight:bold}
+.compact>p{color:#576577;line-height:1.6;overflow-wrap:anywhere;margin:6px 0}
+#page-import[inert]::before{display:block;content:'正在恢复上次草稿，请稍候…';color:#18675c;padding:14px}

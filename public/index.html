@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>拉片知识库</title>
 <link rel="stylesheet" href="styles.css">
-<link rel="stylesheet" href="depth.css"></head>
+<link rel="stylesheet" href="depth.css?v=2"></head>
 <body>
 <header>
   <h1>拉片知识库</h1>
@@ -207,7 +207,7 @@
         <button class="primary" id="batchSave">一键批量存入拉片库</button>
         <button id="clearDraft" title="删掉服务端和本机保存的这次导入草稿，下次打开不再恢复这些镜头">清除草稿</button>
       </div>
-      <div id="draftList" style="margin-top:12px"></div>
+      <div id="draftPager" class="row pager"></div><div id="draftList" style="margin-top:12px"></div>
     </div>
   </section>
 </main>
@@ -222,8 +222,9 @@
 
 <div id="hoverPreview"><img alt="关键帧大图"><div class="meta"></div></div>
 <script src="/match.js"></script>
-<script src="works.js"></script>
-<script src="app.js?v=deep1"></script>
-<script src="lapian.js"></script>
+<script src="works.js?v=pages2"></script>
+<script src="pages.js?v=2"></script>
+<script src="app.js?v=pages2"></script>
+<script src="lapian.js?v=2"></script>
 </body>
 </html>

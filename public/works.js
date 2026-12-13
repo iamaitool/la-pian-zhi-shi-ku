@@ -7,14 +7,14 @@ const Works=(()=>{
  const link=(k,v,name)=>'<button type="button" data-go="'+k+'" data-target="'+esc(v)+'">'+esc(name)+'</button>';
  function extra(item){
    const d=item.deep;if(!d)return '';
-   const refs=d.refs?db.shots.filter(s=>d.refs.includes(s.id)):db.knowledge.filter(c=>c.deep?.refs.includes(item.id));
+   const refs=item.related||[];
    return '<details class="depth"><summary>'+esc(d.category||d.ref)+' · 深度分析及关联案例（'+refs.length+'）</summary>'+
     lines(d.analysis||d)+(d.rms!=null?'<p>单声道 RMS '+esc(d.rms)+' dBFS</p>':'')+
     '<div class="row">'+link('work',item.work,'作品报告')+refs.map(r=>link(d.refs?'shots':'knowledge',r.id,d.refs?r.start+' '+r.content:r.title)).join('')+'</div></details>';
  }
- function categories(){
+ function categories(names){
    const sel=el('category'),v=sel.value;
-   sel.innerHTML='<option value="">全部分类</option>'+[...new Set(db.knowledge.map(k=>k.deep?.category).filter(Boolean))].sort().map(c=>'<option>'+esc(c)+'</option>').join('');
+   sel.innerHTML='<option value="">全部分类</option>'+[...new Set(names.filter(Boolean))].sort().map(c=>'<option>'+esc(c)+'</option>').join('');
    sel.value=v;if(sel.selectedIndex<0)sel.value='';
  }
  const target=el('workResults');
@@ -23,18 +23,17 @@ const Works=(()=>{
    const n=++seq;
    target.textContent='读取中…';
    try{
-     const data=await api('/api/imports/'+(id?encodeURIComponent(id):'works?q='+encodeURIComponent(el('workSearch').value)));
+     const data=await api('/api/imports/'+(id?encodeURIComponent(id)+"/report":'works?q='+encodeURIComponent(el('workSearch').value)));
      if(n!==seq)return;
      if(!id){
        target.innerHTML=data.map(w=>'<article class="shot">'+link('work',w.id,w.title)+'　'+w.shots_count+' 镜 · '+w.cards_count+' 条知识</article>').join('')||'没有匹配的深度报告';
        return;
      }
-     const shots=db.shots.filter(s=>s.work===id).sort((a,b)=>a.start.localeCompare(b.start));
-     const cards=db.knowledge.filter(k=>k.work===id);
-     target.innerHTML='<div class="card">'+link('list','','返回作品列表')+'<h2>'+esc(data.title)+'</h2><p>'+esc(data.summary)+'</p><p class="muted">原声 · '+esc(data.audio)+'　'+esc(data.precision)+'　'+data.shots.length+' 镜 · '+data.knowledge.length+' 条知识</p>'+
+     const {shots,cards}=data;
+     target.innerHTML='<div class="card">'+link('list','','返回作品列表')+'<h2>'+esc(data.title)+'</h2><p>'+esc(data.summary)+'</p><p class="muted">原声 · '+esc(data.audio)+'　'+esc(data.precision)+'　'+data.shots_count+' 镜 · '+data.cards_count+' 条知识</p>'+
       '<div class="row">'+data.report.map((p,i)=>link('section',i,p.title)).join('')+'</div>'+
       data.report.map((p,i)=>'<article id="part'+i+'"><h3>'+esc(p.title)+'</h3><p>'+esc(p.body)+'</p></article>').join('')+
-      '<h3>按场景回看</h3>'+data.scenes.map(c=>'<details><summary>'+esc(c.summary)+'</summary>'+shots.filter(s=>c.shots.includes(s.deep.ref)).map(s=>link('shots',s.id,s.start+' · '+s.content)).join('')+'</details>').join('')+
+      '<h3>按场景回看</h3>'+data.scenes.map(c=>'<details><summary>'+esc(c.summary)+'</summary>'+shots.filter(s=>c.shots.includes(s.ref)).map(s=>link('shots',s.id,s.start+' · '+s.content)).join('')+'</details>').join('')+
       '<h3>关联创作方法</h3>'+cards.map(c=>link('knowledge',c.id,c.title)).join('')+'</div>';
    }catch(e){if(n===seq)target.textContent='读取失败，请在 AI 拉片导入确认授权。'+e.message}
  }
@@ -55,9 +54,7 @@ const Works=(()=>{
    const s=go==='shots',prefix=s?'shot':'know';
    el(prefix+'Search').value=el(prefix+'FilterEmotion').value='';
    if(!s)el('category').value='';
-   tab(go).click();s?renderShots():renderKnowledge();
-   const row=el(prefix+'List').querySelector('[data-id="'+CSS.escape(id)+'"]');
-   if(row){const d=row.querySelector('details');if(d)d.open=true;row.scrollIntoView({block:'start'})}
+   Pages.jump(go,id);
  });
  return {extra,categories,text};
 })();

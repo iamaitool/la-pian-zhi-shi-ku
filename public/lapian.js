@@ -41,7 +41,17 @@
           link.click(); setTimeout(()=>URL.revokeObjectURL(link.href),5000);
         }catch(err){msg(err.message)}
       };
-      line.append(button);el('History').append(line);
+      const usage=document.createElement('button');
+      usage.textContent='统计容量';
+      usage.onclick=async()=>{
+        try{
+          const u=await request('imports/'+item.id+'/usage');
+          const size=n=>((Number(n)||0)/1024).toFixed(1)+' KiB';
+          const sum=['archives','shots','cards','details'].reduce((n,k)=>n+Number(u[k]),0);
+          usage.replaceWith(document.createTextNode(' 同源同区间 '+u.versions+' 版 · 档案 '+size(u.archives)+' · 关联镜头 '+size(u.shots)+' · 知识 '+size(u.cards)+' · 扩展 '+size(u.details)+' · 合计 '+size(sum)+'（行大小估算，不含索引、未关联记录和空闲页）'));
+        }catch(e){msg(e.message)}
+      };
+      line.append(button,usage);el('History').append(line);
     }
   }
   async function open(){
@@ -95,7 +105,7 @@
       const a=r.added;
       const receipt='已入库 · 新增 '+a.shots+' 镜、'+a.cards+' 条知识 · 跳过 '+(r.shots+r.cards-a.shots-a.cards)+' 条基础记录 · 更新扩展分析 '+(a.enriched||0)+' 条 · '+r.id.slice(0,12);
       preview=null;msg(receipt);
-      try{await history();await refreshData();renderShots();renderKnowledge();refreshDbSize()}
+      try{await history();await refreshData();refreshDbSize()}
       catch{msg(receipt+' · 页面刷新失败，请刷新查看')}
     }finally{el('Save').disabled=!preview}
   });
