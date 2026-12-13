@@ -5,30 +5,28 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>拉片知识库</title>
 <link rel="stylesheet" href="styles.css">
-<link rel="stylesheet" href="depth.css?v=2"></head>
+<link rel="stylesheet" href="depth.css?v=3"><link rel="stylesheet" href="studio.css?v=3"></head>
 <body>
-<header>
-  <h1>拉片知识库</h1>
-  <p>拉片 → 沉淀视听语言 → 剧本转分镜。Render + Neon + DeepSeek 全栈版：数据存 Neon，AI 在服务端调用。</p>
-  <p class="muted" id="aiStatus">正在检查 AI / 数据库配置…</p>
-</header>
-<nav>
-  <button data-page="import">视频导入</button>
-  <button data-page="json">AI 拉片导入</button>
-  <button data-page="works">作品分析库</button>
-  <button data-page="shots" class="active">拉片库</button>
-  <button data-page="knowledge">视听语言知识库</button>
-  <button data-page="storyboard">剧本转分镜</button>
-</nav>
-<main>
+<aside class="rail">
+<header><div class="logo"><svg viewBox="0 0 36 36" width="38" height="38" aria-hidden="true"><rect x="1" y="1" width="34" height="34" rx="10" fill="#83efcd"/><path d="M9 9h18v18H9zM9 14h18M9 22h18M15 9v5m6-5v5m-6 8v5m6-5v5" fill="none" stroke="#103333" stroke-width="2"/></svg>
+<h1>拉片知识库</h1></div></header>
+<nav aria-label="主要功能">
+  <button data-page="import"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 14v6h16v-6"/></svg>视频导入</button>
+  <button data-page="json"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4H6v5l-3 3 3 3v5h2M16 4h2v5l3 3-3 3v5h-2M10 12h4"/></svg>AI 拉片导入</button>
+  <button data-page="works"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h10l4 4v14H5zM14 3v6h5M9 16v-3m3 3v-5m3 5v-2"/></svg>作品分析库</button>
+  <button data-page="shots" class="active" aria-current="page"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h18v16H3zM3 8h18M3 16h18M9 4v4m6-4v4m-6 8v4m6-4v4"/></svg>拉片库</button>
+  <button data-page="knowledge"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5q5-2 9 1 4-3 9-1v14q-5-2-9 1-4-3-9-1zM12 6v14"/></svg>视听语言知识库</button>
+  <button data-page="storyboard"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h18v16H3zM11 4v16m0-8h10"/></svg>剧本转分镜</button>
+</nav><footer><div id="aiStatus" role="status">检查连接中…</div></footer></aside>
+<main id="workspace">
   <section class="page" id="page-works"><div class="card"><h2>作品分析库</h2>
-  <form id="workQuery" class="row"><input id="workSearch" placeholder="搜索片名、报告正文或创作方法" aria-label="检索作品"><button>搜索报告</button></form>
+  <form id="workQuery" class="row"><input id="workSearch" placeholder="搜索片名、报告正文或创作方法" aria-label="检索作品"><button class="primary">搜索报告</button></form>
   <p class="muted">仅授权后查看最新深度报告。历史版本可在 AI 拉片导入下载。</p></div><div id="workResults"></div></section>
   <section id="page-json" class="page">
     <div class="card">
-      <h2>AI 拉片专家 · JSON 导入</h2>
+      <h2>AI 拉片导入</h2>
       <p>推荐选择 master.json，镜头与知识卡会一起存入，原始分析留在下方档案。也支持单独导入 shots.json 或 knowledge.json。</p>
-      <p style="color:#b86426">镜头与知识卡写入后公开可读写。原始档案仅授权后可查看。深度版附加分析及关键帧也公开。相同基础记录会跳过，不覆盖手动修改。</p>
+      <p class="hint">镜头与知识卡写入后公开可读写。原始档案仅授权后可查看。深度版附加分析及关键帧也公开。相同基础记录会跳过，不覆盖手动修改。</p>
       <p id="lpMsg" role="status" aria-live="polite"></p>
       <form id="lpLogin" hidden>
         <p>首次使用请从 Render 的 Environment 复制 LAPIAN_ACCESS_KEY。此浏览器授权 30 天。</p>
@@ -48,21 +46,20 @@
     <div class="card">
       <h2>拉片库 <span class="muted" id="shotCount"></span> <button type="button" class="help-btn" data-help="shots" aria-label="拉片库帮助">?</button></h2>
       <div class="row">
-        <input id="shotSearch" placeholder="搜索：片名 / 场景 / 对白 / 景别…" style="flex:1;min-width:220px">
-        <select id="shotFilterEmotion" style="width:160px"></select>
-        <button class="primary" id="batchExtract">一键批量存入知识库</button>
-        <button id="clearSamples">一键清空示例</button>
+        <input type="search" id="shotSearch" placeholder="搜索片名、时间码、对白或构图" style="flex:1;min-width:220px">
+        <select id="shotFilterEmotion" style="width:160px"></select><button type="button" id="shotClear">重置筛选</button>
+        <button class="primary" id="batchExtract">批量提炼</button>
+        <button id="clearSamples">清空示例</button>
       </div>
-      <p class="muted">鼠标停在截图上可看大图（手机点一下打开）。示例数据带“示例”标记，清空示例不会删你的数据。</p>
+      <p class="hint">批量提炼会处理所有页的筛选结果。仅想提炼一镜，请先展开该镜头。</p>
     </div>
-    <div class="card">
-      <h3>新增 / 编辑镜头</h3>
+    <details class="card editor"><summary>新增 / 编辑镜头</summary>
       <form id="shotForm">
         <input type="hidden" id="shotId">
         <div class="grid">
           <div><label>片名 / 场次</label><input id="f-title" placeholder="例：《XX》第3集 · 办公室对峙" required></div>
           <div><label>开始时间码</label><input id="f-start" placeholder="00:00" value="00:00"></div>
-          <div><label>时长（秒）</label><input id="f-duration" type="number" min="0" step="0.1" placeholder="5"></div>
+          <div><label>时长（秒）</label><input id="f-duration" type="number" min="0" step="0.001" placeholder="5"></div>
           <div><label>情绪</label><select id="f-emotion"></select></div>
           <div><label>景别</label><input id="f-shotSize" placeholder="特写 / 近景 / 中景 / 全景 / 远景"></div>
           <div><label>机位</label><input id="f-camera" placeholder="平视 / 仰拍 / 俯拍 / 过肩"></div>
@@ -71,7 +68,7 @@
           <div><label>光线</label><input id="f-lighting" placeholder="硬光 / 柔光 / 低调 / 逆光…"></div>
           <div><label>转场方式</label><input id="f-transition" placeholder="硬切 / 叠化 / 淡入淡出…"></div>
           <div><label>蒙太奇运用</label><input id="f-montage" placeholder="正反打 / 平行蒙太奇…"></div>
-          <div><label>关键帧图片（可选，本地 data URL）</label><input id="f-thumb" type="file" accept="image/*"></div>
+          <div><label>关键帧图片（可选，保存后公开）</label><input id="f-thumb" type="file" accept="image/*"></div>
         </div>
         <label>画面内容</label><textarea id="f-content"></textarea>
         <label>人物动作</label><input id="f-action">
@@ -84,7 +81,7 @@
           <button type="button" id="shotReset">清空表单</button>
         </div>
       </form>
-    </div>
+    </details>
     <div id="shotList"></div>
   </section>
 
@@ -92,14 +89,13 @@
     <div class="card">
       <h2>视听语言知识库 <span class="muted" id="knowCount"></span> <button type="button" class="help-btn" data-help="knowledge" aria-label="知识库帮助">?</button></h2>
       <div class="row">
-        <select id="category" aria-label="知识分类"><option value="">全部分类</option></select><input id="knowSearch" placeholder="搜索规律 / 标签…" style="flex:1;min-width:220px">
-        <select id="knowFilterEmotion" style="width:160px"></select>
-        <button type="button" id="knowExportTxt">一键导出 TXT</button>
-        <button type="button" id="knowExportMd">一键导出 MD</button>
+        <select id="category" aria-label="知识分类"><option value="">全部分类</option></select><input type="search" id="knowSearch" placeholder="搜索用法、标签、提示词" style="flex:1;min-width:220px">
+        <select id="knowFilterEmotion" style="width:160px"></select><button type="button" id="knowClear">重置筛选</button>
+        <button type="button" id="knowExportTxt">导出全部 TXT</button>
+        <button type="button" id="knowExportMd">导出全部 MD</button>
       </div>
     </div>
-    <div class="card">
-      <h3>新增规律</h3>
+    <details class="card editor"><summary>新增 / 编辑规律</summary>
       <form id="knowForm">
         <input type="hidden" id="k-id">
         <div class="grid">
@@ -112,14 +108,14 @@
         <label>用法说明</label><textarea id="k-desc"></textarea>
         <div class="row" style="margin-top:12px"><button class="primary" type="submit">保存规律</button><button type="button" id="knowReset">清空表单</button></div>
       </form>
-    </div>
+    </details>
     <div id="knowList"></div>
   </section>
 
   <section id="page-storyboard" class="page">
     <div class="card">
       <h2>剧本转分镜 <button type="button" class="help-btn" data-help="storyboard" aria-label="剧本转分镜帮助">?</button></h2>
-      <p class="muted">服务端 AI 按你的知识库生成分镜（情绪、场景、节奏、为什么四维加权匹配：情绪+3、场景+2、节奏+2、为什么+3）。若 AI 未配置，会明确提示，不会编造结果。</p>
+      
       <div class="grid">
         <div><label>情绪</label><select id="sb-emotion"></select></div>
         <div><label>场景类型</label><input id="sb-scene" placeholder="对话戏 / 追逐 / 独白…"></div>
@@ -140,7 +136,7 @@
   <section id="page-import" class="page">
     <div class="card">
       <h2>视频导入 <button type="button" class="help-btn" data-help="import" aria-label="视频导入帮助">?</button></h2>
-      <p class="muted">视频全程在浏览器本地处理，不会上传到任何服务器。切分靠画面变化检测（逐帧像素差），分析字段需你确认。</p>
+      <p class="hint">原片保留在本机，草稿和关键帧会保存到服务器。重新打开后请选择同一视频。</p>
       <div id="importStatus" class="warn" style="display:none"></div>
       <div class="row">
         <input id="importTitle" placeholder="片名（例：《XX》第3集）" style="flex:1;min-width:220px">
@@ -149,7 +145,7 @@
       <div class="muted" id="sensHint" style="margin-top:6px"></div>
       <div class="row" style="margin-top:10px">
         <input id="videoFile" type="file" accept="video/*" style="flex:1">
-        <input id="videoUrl" placeholder="或粘贴可直接下载的视频文件链接（mp4/webm）" style="flex:2;min-width:220px">
+        <input id="videoUrl" placeholder="粘贴 MP4 / WebM 文件直链" style="flex:2;min-width:220px">
         <button id="loadUrl">加载链接</button>
       </div>
       <div id="longWarn" class="warn" style="display:none;margin-top:10px">视频超过 10 分钟：建议用下面的「分段导入」按段处理，也可以先截取 5–10 分钟的关键段落再导入。</div>
@@ -180,7 +176,7 @@
 
     <div class="card">
       <h3>字幕来源</h3>
-      <p class="muted">优先用 SRT 字幕文件（最准）。没有 SRT 时，可用画面字幕 OCR 识别全部未填对白的镜头（需联网加载 Tesseract.js；只认关键帧底部的中文字幕，识别前会做放大、二值化、白底黑字预处理，若加载失败，请改用手动填对白；英文字幕请用 SRT）。内嵌字幕轨浏览器一般读不到，会如实提示。注意：识图预填不补对白，对白只能靠这里的 OCR 或 SRT。</p>
+      <p class="muted">切分后上传 SRT。没有字幕文件时，可识别关键帧底部的中文字幕，英文请使用 SRT。</p>
       <div class="row">
         <input id="srtFile" type="file" accept=".srt,text/plain" style="flex:1" title="上传 SRT 字幕文件，对白会按时间码对齐填入各镜头（最准）。">
         <button id="ocrBtn" title="对白不在识图预填里：点这里识别画面字幕（OCR），补全部未填对白的镜头；没有 SRT 时用它。">识别画面字幕（OCR）</button>
@@ -204,27 +200,22 @@
       <div class="row">
         <button id="batchHeuristic">批量识图（当前起10个）</button>
         <button id="batchSequence">顺序预填（当前起10个）</button>
-        <button class="primary" id="batchSave">一键批量存入拉片库</button>
+        <button class="primary" id="batchSave">存入已选镜头</button>
         <button id="clearDraft" title="删掉服务端和本机保存的这次导入草稿，下次打开不再恢复这些镜头">清除草稿</button>
       </div>
-      <div id="draftPager" class="row pager"></div><div id="draftList" style="margin-top:12px"></div>
+      <p class="hint">跨页勾选 · 批量存入后会清空整份草稿，未选镜头也将移除。</p><div id="draftPager" class="row pager"></div><div id="draftList" style="margin-top:12px"></div>
     </div>
   </section>
 </main>
 
-<div id="helpModal" class="help-overlay" style="display:none" role="dialog" aria-modal="true">
-  <div class="help-dialog">
-    <button type="button" class="help-close" id="helpClose" aria-label="关闭帮助">✕</button>
-    <h3 id="helpTitle"></h3>
-    <div id="helpBody" class="help-body"></div>
-  </div>
-</div>
-
+<dialog id="helpModal" aria-labelledby="helpTitle"><div class="dialogHead"><h3 id="helpTitle"></h3><button id="helpClose" aria-label="关闭帮助">✕</button></div><div id="helpBody"></div></dialog>
+<div role="status" id="feedback" hidden></div>
+<script src="guide.js?v=3"></script>
 <div id="hoverPreview"><img alt="关键帧大图"><div class="meta"></div></div>
 <script src="/match.js"></script>
-<script src="works.js?v=pages2"></script>
-<script src="pages.js?v=2"></script>
-<script src="app.js?v=pages2"></script>
-<script src="lapian.js?v=2"></script>
+<script src="works.js?v=3"></script>
+<script src="pages.js?v=3"></script>
+<script src="app.js?v=3"></script>
+<script src="lapian.js?v=3"></script>
 </body>
 </html>

@@ -139,14 +139,15 @@ async function refreshHealth() {
     const h = await api('/api/health');
     aiConfigured = !!h.aiConfigured;
     const el = document.getElementById('aiStatus');
-    if (el) el.textContent = (h.aiConfigured ? 'AI 已配置（DeepSeek，服务端调用）' : 'AI 未配置：' + AI_NOT_CONFIGURED_MSG) +
-      ' · 数据：' + (h.neonConfigured ? "Neon 已连接" : "Neon 未配置，当前为内存存储（重启会丢）");
-  } catch (e) { /* 健康检查失败不阻塞页面 */ }
+    el.textContent=(h.aiConfigured?'AI 已配置':'AI 未配置')+' · '+(h.neonConfigured?'Neon 已连接':'内存模式，重启会丢失数据');
+    el.className=h.neonConfigured?'online':'';
+  } catch (e) {document.getElementById('aiStatus').textContent='连接异常，请刷新'}
 }
 
 /* ---- tabs ---- */
 document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => {
-  document.querySelectorAll('nav button').forEach(x=>x.classList.remove('active')); b.classList.add('active');
+  document.querySelectorAll('nav button').forEach(x=>{x.classList.remove('active');x.removeAttribute('aria-current')});
+  b.setAttribute('aria-current','page');window.scrollTo(0,0); b.classList.add('active');
   document.querySelectorAll('section.page').forEach(s=>s.classList.remove('active'));
   document.getElementById('page-'+b.dataset.page).classList.add('active');
 }));
@@ -241,7 +242,7 @@ document.getElementById('batchExtract').addEventListener('click', async () => {
     alert(`已存入 ${saved} 条，跳过 ${skipped} 条（已存在）。`);
   } catch (err) {
     alert('批量存入失败：' + String(err.message || err));
-  } finally { btn.disabled = false; btn.textContent = '一键批量存入知识库'; }
+  } finally { btn.disabled = false; btn.textContent = '批量提炼'; }
 });
 document.getElementById('clearSamples').addEventListener('click', async () => {
   if(!confirm('只删除标记为“示例”的拉片和知识条目，你自己的数据不会被删。确定吗？')) return;
@@ -259,19 +260,23 @@ document.getElementById('shotForm').addEventListener('submit', async e => {
   const submit = async () => {
     if (id) await api('/api/shots/' + id, { method: 'PUT', body: JSON.stringify(rec) });
     else await api('/api/shots', { method: 'POST', body: JSON.stringify(rec) });
-    e.target.reset(); document.getElementById('shotId').value=''; renderShots();
+    e.target.reset();e.target.closest('details').open=false;Guide.toast('已保存'); document.getElementById('shotId').value=''; renderShots();
   };
   if (file) { const r = new FileReader(); r.onload = () => { rec.thumb = r.result; submit().catch(err => alert(err.message)); }; r.readAsDataURL(file); }
   else submit().catch(err => alert(err.message));
 });
+function ensureChoice(id,val){
+  const sel=document.getElementById(id);
+  if(val!=null&&![...sel.options].some(o=>o.value===val))sel.add(new Option(val||'未标注',val));
+}
 function v(id){ return document.getElementById(id).value.trim(); }
 document.getElementById('shotReset').addEventListener('click', () => { document.getElementById('shotForm').reset(); document.getElementById('shotId').value=''; });
 document.getElementById('shotList').addEventListener('click', async e => {
   const del = e.target.closest('[data-del-shot]'); const ed = e.target.closest('[data-edit-shot]'); const ex = e.target.closest('[data-extract]');
   if(del){ if(confirm('删除这条拉片？')){ await api('/api/shots/' + del.dataset.delShot, { method: 'DELETE' }); await refreshData(); } }
-  if(ed){ const s=db.shots.find(x=>x.id===ed.dataset.editShot); if(!s) return; document.getElementById('shotId').value=s.id;
+  if(ed){ const s=db.shots.find(x=>x.id===ed.dataset.editShot); if(!s) return; document.getElementById('shotId').value=s.id;document.getElementById('f-thumb').value='';
     const map={title:'f-title',start:'f-start',duration:'f-duration',emotion:'f-emotion',shotSize:'f-shotSize',camera:'f-camera',composition:'f-composition',movement:'f-movement',lighting:'f-lighting',content:'f-content',action:'f-action',dialogue:'f-dialogue',music:'f-music',sfx:'f-sfx',transition:'f-transition',montage:'f-montage',why:'f-why'};
-    Object.entries(map).forEach(([k,el])=>document.getElementById(el).value=s[k]??''); window.scrollTo({top:0,behavior:'smooth'}); }
+    ensureChoice('f-emotion',s.emotion);Object.entries(map).forEach(([k,el])=>document.getElementById(el).value=s[k]??''); Guide.edit('shotForm'); }
   if(ex){ const s=db.shots.find(x=>x.id===ex.dataset.extract); if(!s) return;
     const btn = ex; btn.disabled = true; btn.textContent = aiConfigured ? 'AI 生成中…' : '提炼中…';
     const fail = () => { btn.textContent = '提炼失败'; setTimeout(()=>{ btn.disabled = false; btn.textContent = '提炼到知识库'; }, 1800); };
@@ -315,15 +320,15 @@ document.getElementById('knowForm').addEventListener('submit', async e => {
   const rec={title:v('k-title'),emotion:v('k-emotion'),scene:v('k-scene'),rhythm:v('k-rhythm'),tags:v('k-tags').split(/[,，]/).map(s=>s.trim()).filter(Boolean),desc:v('k-desc'),sample:false};
   if(id) await api('/api/knowledge/' + id, { method: 'PUT', body: JSON.stringify(rec) });
   else await api('/api/knowledge', { method: 'POST', body: JSON.stringify(rec) });
-  e.target.reset(); document.getElementById('k-id').value=''; renderKnowledge();
+  e.target.reset();e.target.closest('details').open=false;Guide.toast('已保存'); document.getElementById('k-id').value=''; renderKnowledge();
 });
 document.getElementById('knowReset').addEventListener('click', () => { document.getElementById('knowForm').reset(); document.getElementById('k-id').value=''; });
 document.getElementById('knowList').addEventListener('click', async e => {
   const del=e.target.closest('[data-del-know]'); const ed=e.target.closest('[data-edit-know]');
   if(del){ if(confirm('删除这条规律？')){ await api('/api/knowledge/' + del.dataset.delKnow, { method: 'DELETE' }); await refreshData(); } }
   if(ed){ const k=db.knowledge.find(x=>x.id===ed.dataset.editKnow); if(!k) return; document.getElementById('k-id').value=k.id;
-    document.getElementById('k-title').value=k.title; document.getElementById('k-emotion').value=k.emotion; document.getElementById('k-scene').value=k.scene||'';
-    document.getElementById('k-rhythm').value=k.rhythm; document.getElementById('k-tags').value=(k.tags||[]).join(', '); document.getElementById('k-desc').value=k.desc||''; window.scrollTo({top:0,behavior:'smooth'}); }
+    ensureChoice('k-emotion',k.emotion);ensureChoice('k-rhythm',k.rhythm);document.getElementById('k-title').value=k.title; document.getElementById('k-emotion').value=k.emotion; document.getElementById('k-scene').value=k.scene||'';
+    document.getElementById('k-rhythm').value=k.rhythm; document.getElementById('k-tags').value=(k.tags||[]).join(', '); document.getElementById('k-desc').value=k.desc||''; Guide.edit('knowForm'); }
 });
 
 /* ---- storyboard（服务端 AI，按知识库生成） ---- */
@@ -336,8 +341,8 @@ function renderStoryboardResult(rows, note){
   lastStoryboard = rows.map(r=>`镜头 ${r.n}（${r.shotSize}）\n剧本：${r.line}\n依据：${r.rule}\n匹配：${r.matchReason||'—'}\n中文提示词：${r.promptZh}\n英文提示词：${r.promptEn}\n`).join('\n');
   document.getElementById('sbResult').innerHTML = rows.length ? `<div class="card"><h3>分镜表</h3>
     ${note ? `<p class="warn">${esc(note)}</p>` : ''}
-    <table><tr><th>镜头</th><th>剧本</th><th>景别</th><th>依据</th><th>匹配原因</th><th>中文提示词</th><th>英文提示词</th></tr>
-    ${rows.map(r=>`<tr><td>${r.n}</td><td>${esc(r.line)}</td><td>${esc(r.shotSize)}</td><td>${esc(r.rule)}</td><td>${esc(r.matchReason||'—')}</td><td>${esc(r.promptZh)}</td><td>${esc(r.promptEn)}</td></tr>`).join('')}</table></div>` : '';
+    <div class="sheet" tabindex="0"><table><tr><th>镜头</th><th>剧本</th><th>景别</th><th>依据</th><th>匹配原因</th><th>中文提示词</th><th>英文提示词</th></tr>
+    ${rows.map(r=>`<tr><td>${esc(r.n)}</td><td>${esc(r.line)}</td><td>${esc(r.shotSize)}</td><td>${esc(r.rule)}</td><td>${esc(r.matchReason||'—')}</td><td>${esc(r.promptZh)}</td><td>${esc(r.promptEn)}</td></tr>`).join('')}</table></div></div>` : '';
 }
 /* 本地规则生成（AI 调用失败时的兜底）：与服务端共用同一套加权打分
    （情绪+3、场景+2、节奏+2、为什么+3，见 lib/match.js），每行取分最高的规律；
@@ -837,6 +842,8 @@ document.getElementById('draftList').addEventListener('scroll', () => {
 document.getElementById('batchSave').addEventListener('click', async () => {
   if(!db.draft || !db.draft.shots.length) return alert('没有可保存的草稿。');
   const chosen = db.draft.shots.filter(s=>s.checked!==false).map(s=>{ const {checked, aiFilled, subtitleSource, ...rest} = s; return {...rest, sample:false}; });
+  if(!chosen.length)return alert('请先勾选要保存的镜头。');
+  if(!confirm('将公开保存 '+chosen.length+' 镜，随后清空全部草稿。未选的 '+(db.draft.shots.length-chosen.length)+' 镜也将移除。继续吗？'))return;
   await api('/api/shots/batch', { method: 'POST', body: JSON.stringify({ shots: chosen }) });
   db.draft = null; try{localStorage.removeItem(DRAFT_LS);}catch(e){} await deleteDraftFromServer(); draftSaveStatus(''); refreshDbSize(); renderDraft(); await refreshData();
   alert(`已存入拉片库 ${chosen.length} 个镜头，草稿已清除。`);
@@ -1102,120 +1109,7 @@ document.addEventListener('click', e => {
   if(previewPinned && !e.target.closest('#hoverPreview')){ previewPinned=false; hidePreview(); }
 });
 
-/* ---- 帮助弹窗：每页一个 ? 按钮，点开看详细说明 ---- */
-const HELP = {
-  shots: { title: '拉片库 — 使用帮助', body: `
-    <h4>这个页面是做什么的</h4>
-    <p>拉片库是你的逐镜头拆解记录本。每一个镜头一张卡片，记录景别、机位、构图、运镜、光线、画面内容、人物动作、情绪、对白、背景音乐、音效、转场方式、蒙太奇运用和“为什么这样用”共 14 个字段。积累得越多，后面剧本转分镜时 AI 能参考的依据就越多。</p>
-    <h4>怎么新增 / 编辑镜头</h4>
-    <ul>
-      <li>在「新增 / 编辑镜头」表单里填好各字段，点「保存镜头」。片名/场次必填，其余可先留空、以后再补。</li>
-      <li>点卡片上的「编辑」，表单会自动填入该镜头的内容，改完再点保存即更新；点「清空表单」可重新开始。</li>
-      <li>可以上传一张关键帧图片（本地文件，只存为 data URL），鼠标停在截图上可看大图，手机上点一下打开。</li>
-    </ul>
-    <h4>搜索和筛选</h4>
-    <p>顶部搜索框可按片名、场景、对白、景别搜索；情绪下拉框可只看某一情绪的镜头。</p>
-    <h4>提炼到知识库</h4>
-    <p>点卡片上的「提炼到知识库」，会用这个镜头的情绪、景别、运镜和“为什么这样用”自动生成一条视听语言规律，存进知识库，你可以在知识库页再修改完善。</p>
-    <h4>示例数据</h4>
-    <p>第一次打开时自带 5 条示例拉片，带“示例”标记。点「一键清空示例」只删示例，你自己的数据不会被删。</p>
-    <h4>数据存在哪</h4>
-    <p>数据存在 Neon 数据库里（服务端接口 /api），换设备登录也能看到。顶部状态栏会显示数据库是否已连接；若显示“内存存储”，说明 Neon 未配置，重启服务后数据会丢。</p>` },
-  knowledge: { title: '视听语言知识库 — 使用帮助', body: `
-    <h4>这个页面是做什么的</h4>
-    <p>知识库把你从拉片里提炼出来的规律沉淀下来：某种情绪、某种场景下，用什么景别、运镜和节奏效果最好。它是剧本转分镜的“依据库”——生成分镜时，AI 会优先引用这里的规律。</p>
-    <h4>一条规律包含什么</h4>
-    <ul>
-      <li><b>标题</b>：一句话说清规律，例如“对话紧张时用过肩特写 + 缓推”。</li>
-      <li><b>情绪</b>：紧张 / 悬疑 / 温馨 / 悲伤 / 喜悦 / 浪漫 / 愤怒 / 恐惧 / 平静 / 压抑 / 震撼 / 孤独（共 12 个，两页统一），分镜匹配时优先按情绪找。</li>
-      <li><b>场景类型</b>：对话戏 / 追逐 / 独白等，情绪相同或没有匹配时再按场景找。</li>
-      <li><b>节奏</b>：渐紧 / 渐缓 / 快速 / 缓慢。</li>
-      <li><b>标签</b>：用逗号分隔，如“特写, 推镜, 对话”，方便搜索。</li>
-      <li><b>用法说明</b>：具体怎么用、为什么有效，写得越具体，分镜生成时参考价值越高。</li>
-    </ul>
-    <h4>规律从哪来</h4>
-    <ul>
-      <li>在拉片库点「提炼到知识库」，自动生成一条，再到这里修改完善。</li>
-      <li>直接在本页「新增规律」表单里手动添加。</li>
-    </ul>
-    <h4>搜索和筛选</h4>
-    <p>顶部搜索框可按规律标题、用法说明、标签搜索；情绪下拉框可只看某一情绪的规律。每条规律都可编辑和删除，示例规律带“示例”标记。</p>
-    <h4>导出</h4>
-    <p>「一键导出 TXT」「一键导出 MD」会把知识库里的全部规律（不受搜索和筛选影响）下载成本地文档；知识库为空时按钮不可点。</p>` },
-  storyboard: { title: '剧本转分镜 — 使用帮助', body: `
-    <h4>这个页面是做什么的</h4>
-    <p>把一段剧本变成一张分镜表：每个剧本节拍对应一个镜头，给出景别、引用了哪条知识库规律，以及可直接用的中文和英文 AI 视频提示词。</p>
-    <h4>操作步骤</h4>
-    <ul>
-      <li>选好本段剧本的<b>情绪</b>、<b>场景类型</b>和<b>节奏</b>。</li>
-      <li>在「剧本」框里粘贴剧本，<b>每行一段 / 一个场景节拍</b>，一行就是一个镜头。</li>
-      <li>点「生成分镜」，稍等片刻，下方出现分镜表。</li>
-    </ul>
-    <h4>AI 是怎么生成的</h4>
-    <p>服务端 AI（DeepSeek）按你的知识库生成分镜：先给每条规律按四维加权打分——情绪相同 +3、场景类型相同 +2、节奏匹配 +2、为什么相近 +3（满分 10 分），每行取分最高的几条候选，再由 AI 从中选最合适的一条并写一句话匹配原因。节奏会看规律本身的快慢和这行在剧本里的位置（渐紧越往后越要快，渐缓反之）；“为什么”比的是剧本这行的意图和规律“为什么这么用”里的意图词。分镜表每一行都写明“依据”和“匹配原因”，方便你核对。</p>
-    <h4>复制和导出</h4>
-    <ul>
-      <li>「复制全部」：把整张分镜表（含中英文提示词）复制到剪贴板。</li>
-      <li>「导出 TXT」：下载一份分镜表 .txt 文件。</li>
-      <li>每次生成都会保存到「生成历史」，可查看最近 10 次；点任意一条历史可还原当时的剧本、情绪、场景、节奏和分镜表。</li>
-    </ul>
-    <h4>注意事项</h4>
-    <ul>
-      <li>知识库越丰富，分镜越贴合你的风格；知识库为空时 AI 只能按通用经验生成。</li>
-      <li>AI 调用失败（超时/服务异常）时，会用本地规则按同一套加权打分直接生成，并在分镜表上方明确标注“本地规则生成”，提示词为模板拼装；AI 未配置时仍明确报错，不生成。</li>
-      <li>如果顶部状态栏显示 AI 未配置，点生成会明确报错，不会编造结果——需要在 Render 环境变量里设置 AI_API_KEY / AI_BASE_URL / AI_MODEL。</li>
-    </ul>` },
-  import: { title: '视频导入 — 使用帮助', body: `
-    <h4>这个页面是做什么的</h4>
-    <p>上传一段视频，浏览器在本地自动按画面变化切分镜头，截取每个镜头的关键帧，生成一份待填写的镜头草稿；你确认、补全后批量存入拉片库。<b>视频全程在浏览器本地处理，不会上传到任何服务器。</b></p>
-    <h4>操作步骤</h4>
-    <ul>
-      <li>先填片名，再上传本地视频文件（或粘贴可直接下载的 mp4/webm 链接，点「加载链接」）。</li>
-      <li>「切分灵敏度」默认 15：数值越大切得越碎、镜头越多；数值越小切得越少。调好后点「开始切分镜头」。</li>
-      <li>切分按画面变化检测（每 0.5 秒采样一次），每个镜头自动截取一张关键帧，时间码和时长自动填好，分析字段留空等你确认。</li>
-      <li>在草稿里逐条填写，或用下面的 AI 预填帮忙，再点「一键批量存入拉片库」（只保存打勾的镜头，保存后草稿自动清除）。每条草稿镜头行上也有「存知识库」按钮，点一下就把这一条直接存进视听语言知识库（已在库里的不会重复存），草稿本身不动。</li>
-    </ul>
-    <h4>长视频：分段导入</h4>
-    <p>60 分钟这样的长片可以直接用「分段导入」：选好每段时长（默认 10 分钟），系统会算出要切成几段（60 分钟就是 6 段），然后一段一段顺序处理，不会同时跑。每段最多 300 个镜头，时间码按原片绝对时间算，不会从 0:00 重算。</p>
-    <p>处理中会显示“正在处理第 2/6 段”和总进度；随时可以点「取消」，已完成的分段会保留下来。刷新页面后，重新选同一个视频文件再点「继续导入 / 恢复」，会从下一段没处理完的接着跑。草稿里每段自成一组，标着“第 1 段 00:00–10:00”，可以按段点「存入拉片库（本段）」，也可以最后点「一键批量存入拉片库」全部一起存。超过 10 分钟的视频若不分段，仍会提示先截取 5–10 分钟的关键段落再导入。</p>
-    <h4>字幕来源（按优先级）</h4>
-    <ul>
-      <li><b>SRT 字幕文件（最准）</b>：切分完成后再传 .srt 文件，按时间码自动对齐到每个镜头的「对白」栏。</li>
-      <li><b>画面字幕 OCR</b>：没有 SRT 时点「识别画面字幕」，用 Tesseract.js 识别关键帧下方（底部约三分之一）的字幕（需联网加载，只识别还没对白的镜头）。识别结果可能有错字，旁边会标出置信度，请逐条核对；一个都没识别到时会明确提示。</li>
-      <li>内嵌字幕轨浏览器一般读不到，会如实提示；这时请用 SRT 文件或手动填写对白。</li>
-    </ul>
-    <h4>识图预填和顺序预填</h4>
-    <ul>
-      <li><b>识图预填</b>：看关键帧图片，只补景别、机位、构图、光线、画面内容、人物动作、情绪这 7 个能“看出来”的字段，标“AI预填”。运镜、转场、蒙太奇、对白、音乐、音效和“为什么”留空。</li>
-      <li><b>顺序预填</b>：看当前镜头和前后镜头、结合对白，推测转场方式、蒙太奇运用和“为什么这样用”，标“AI预填·推测”，请核对后再保存。</li>
-      <li><b>“为什么这样用”旁边的 ✦ AI 按钮</b>：只看当前镜头你已填的全部内容，用 AI 写一句 200 字以内的总结，直接填进“为什么这样用”；已有内容时会帮它改写得更凝练。AI 未配置时会明确报错，不会编造。</li>
-      <li>两个批量按钮都从当前滑轨所在的镜头起处理 10 个镜头（快到末尾时只处理剩下的）；单个镜头也有自己的预填按钮。AI 未配置时会明确报错，不会编造。</li>
-    </ul>
-    <h4>草稿断点恢复</h4>
-    <p>导入草稿会自动保存到服务器（同时在本机留一份缓存），切页签、刷新、换设备、换浏览器后下次打开仍是同样的镜头和数量；中途刷新或中断会显示「继续导入 / 恢复」，点它可从断点接着跑（若视频文件没保住，会提示你重新选择同一个视频文件）。草稿只有手动点「清除草稿」/「放弃这次导入」，或批量存入拉片库后才会被清除；服务端只存一份当前草稿，单份上限 50MB（Neon 免费额度 1GB/项目），用量显示在草稿区下方。</p>
-    <h4>小技巧</h4>
-    <p>鼠标停在关键帧上可看大图；草稿里每条前面的复选框可取消勾选，不想存入拉片库的镜头去掉勾即可。镜头多了可以用草稿上方的「快速定位镜头」滑轨：拖到第 N 个，下面镜头表就滚动到第 N 个镜头置顶并高亮，拖动时滑轨固定不动；滑轨两边的 ‹ › 按钮点一下前后移动一个镜头。拖滑轨、点箭头或点某条镜头时，草稿上方的原视频预览也会跳到该镜头的开始时间并暂停，方便对照原视频核对信息；若刷新后还没重新选择视频文件，预览下方会提示重选同一文件后再定位。关键帧不满意：把上方原视频预览拖到想要的画面并暂停，再点该镜头行的「重截关键帧」，就用预览当前画面替换旧截图；镜头的开始时间、时长和分析字段都不变。刷新后需先重选同一视频文件才能重截。</p>` },
-};
-function openHelp(key){
-  const h = HELP[key]; if(!h) return;
-  document.getElementById('helpTitle').textContent = h.title;
-  document.getElementById('helpBody').innerHTML = h.body;
-  document.getElementById('helpModal').style.display = 'flex';
-  document.body.style.overflow = 'hidden';
-}
-function closeHelp(){
-  document.getElementById('helpModal').style.display = 'none';
-  document.body.style.overflow = '';
-}
-document.addEventListener('click', e => {
-  const btn = e.target.closest && e.target.closest('[data-help]');
-  if(btn){ openHelp(btn.dataset.help); return; }
-  if(e.target.id === 'helpModal' || e.target.closest('#helpClose')) closeHelp();
-});
-document.addEventListener('keydown', e => {
-  if(e.key === 'Escape' && document.getElementById('helpModal').style.display !== 'none') closeHelp();
-});
-
+/* 进入视频导入时恢复 */
 async function restoreDraft(){
   db.draft = (await loadDraftFromServer()) || loadDraftFromCache();
   renderDraft();

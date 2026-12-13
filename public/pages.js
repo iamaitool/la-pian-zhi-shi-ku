@@ -8,15 +8,24 @@ const Pages=(()=>{
    return new URLSearchParams({page,q:el(prefix+'Search')?.value||'',em:el(prefix+'FilterEmotion')?.value||'',cat:k==='knowledge'?el('category').value:''});
  }
  function summary(k,r,i){
-   return '<article class="shot compact"><button type="button" class="openRecord" aria-expanded="false" data-record="'+esc(r.id)+'"><b>'+
-    (k==='shots'?'#'+i+'　'+esc(r.start)+' · '+esc(r.shot_size)+'　':'')+esc(r.title)+'</b>　'+esc(r.category||'')+' '+esc(r.emotion||'')+
-    '<span>查看详情 ↓</span></button><p>'+esc(r.preview)+'</p><div hidden></div></article>';
+   const meta=[r.shot_size,r.category,r.emotion].filter(Boolean).map(x=>'<span class="chip">'+esc(x)+'</span>').join('');
+   return `<article class="shot compact"><button type="button" class="openRecord" aria-expanded="false" data-record="${esc(r.id)}">
+     <span class="num">${String(i).padStart(2,'0')}</span>
+     <span><span class="line"><b>${esc(r.title)}</b>${k==='shots'?'<time>'+esc(r.start)+' · '+esc(r.duration)+' 秒</time>':''}${meta}</span>
+     <em>${esc(r.preview||'展开查看完整记录')}</em></span>
+     <span class="more">查看详情 ↓</span></button><div hidden></div></article>`;
  }
  function controls(k,page,total){
    const p=state[k],count=Math.max(1,Math.ceil(total/(k==='history'?10:12)));
    const pager=el(p.prefix+'Pager');
-   pager.innerHTML='<button '+(page<=1?'disabled':'')+'>上一页</button> <span>第 '+page+' / '+count+' 页 · '+total+' 条</span> <button '+(page>=count?'disabled':'')+'>下一页</button>';
-   pager.firstChild.onclick=()=>load(k,page-1);pager.lastChild.onclick=()=>load(k,page+1);
+   const refresh=async n=>{await load(k,n);if(active(k))pager.scrollIntoView({block:'start'})};
+   pager.innerHTML='<button '+(page<=1?'disabled':'')+'>上一页</button><span>第 '+page+' / '+count+' 页 · '+total+' 条</span><button '+(page>=count?'disabled':'')+'>下一页</button>';
+   pager.firstChild.onclick=()=>refresh(page-1);pager.lastChild.onclick=()=>refresh(page+1);
+   if(count>2){
+     const pick=document.createElement('select');pick.setAttribute('aria-label','跳到指定页');
+     for(let i=1;i<=count;i++)pick.add(new Option('第 '+i+' 页',i,false,i===page));
+     pick.onchange=()=>refresh(Number(pick.value));pager.append(pick);
+   }
  }
  async function load(k,page=1,id=''){
    if(!active(k))return;
@@ -39,19 +48,24 @@ const Pages=(()=>{
      if(k==='knowledge'&&r.categories)Works.categories(r.categories);
      db[k]=id?r.items:[];
      el(prefix+'Count').textContent=id?'关联详情':'共 '+r.total+' 条';
-     list.innerHTML=id?full(k,r.items[0],0):r.items.map((x,i)=>summary(k,x,(page-1)*12+i+1)).join('')||'<p>没有匹配记录</p>';
+     list.innerHTML=id?full(k,r.items[0],0):r.items.map((x,i)=>summary(k,x,(page-1)*12+i+1)).join('')||'<p>没有匹配记录，试试重置筛选或更换关键词。</p>';
      if(id){
        const d=list.querySelector('.depth');if(d)d.open=true;
        list.scrollIntoView();
      }
-   }catch(e){if(key===p.key)list.textContent='读取失败，'+e.message}
+   }catch(e){if(key===p.key){list.textContent='读取失败，'+e.message+' ';const retry=document.createElement('button');retry.textContent='重新加载';retry.onclick=()=>load(k,page,id);list.append(retry)}}
  }
  const record=(k,id)=>api('/api/record/'+k+'/'+encodeURIComponent(id));
  const full=(k,r,i)=>k==='shots'?shotCard(r,i):knowledgeCard(r);
  for(const [k,p] of Object.entries(state)){
    const list=el(k==='history'?'sbHistory':p.prefix+'List');
-   const pager=document.createElement('div');pager.id=p.prefix+'Pager';pager.className='row pager';list.before(pager);
+   list.setAttribute('aria-live','polite');const pager=document.createElement('div');pager.id=p.prefix+'Pager';pager.className='row pager';list.before(pager);
    if(k==='history')continue;
+   el(p.prefix+'Clear').onclick=()=>{
+     el(p.prefix+'Search').value=el(p.prefix+'FilterEmotion').value='';
+     if(k==='knowledge')el('category').value='';
+     load(k);el(p.prefix+'Search').focus();
+   };
    el(p.prefix+'Search').oninput=()=>{clearTimeout(p.timer);p.timer=setTimeout(()=>load(k),300)};
    el(p.prefix+'FilterEmotion').onchange=()=>load(k);
    list.addEventListener('click',async e=>{
@@ -68,7 +82,7 @@ const Pages=(()=>{
        }catch(err){alert(err.message);return}finally{btn.disabled=false}
      }
      box.hidden=!box.hidden;btn.setAttribute('aria-expanded',String(!box.hidden));
-     btn.querySelector('span').textContent=box.hidden?'查看详情 ↓':'收起详情 ↑';
+     btn.querySelector('.more').textContent=box.hidden?'查看详情 ↓':'收起详情 ↑';
    });
  }
  let draftReady=false,jumping=false;
