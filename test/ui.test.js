@@ -24,3 +24,10 @@ test('workspace container tags are balanced',()=>{
  }
  assert.equal(stack.length,0);
 });
+test('shot scrubber sticks to viewport without using sidebar height',()=>{
+ const js=read('app.js').split('function updateScrubber(){')[1].split('\n}')[0];
+ assert.doesNotMatch(js,/style\.top|offsetHeight/);
+ const css=read('studio.css');
+ assert.match(css,/\.scrubber\{position:sticky;top:0;/);
+ assert.doesNotMatch(css,/\.scrubber\{[^}]*position:static/);
+});

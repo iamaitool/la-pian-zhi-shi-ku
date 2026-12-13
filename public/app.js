@@ -746,7 +746,7 @@ async function recaptureThumb(id){
 /* ---- 镜头游标滑轨：拖动滑到第 N 个镜头，镜头表滚动到该镜头置顶并短暂高亮 ----
    编号是整份草稿的全局序号（分段草稿也一样），拖到 10 就是全局第 10 个镜头。
    滚动只发生在 #draftList 容器内部（容器有固定高度、自己滚），绝不滚整页，
-   滑轨用 position:sticky 吸在页签导航下方，拖动时滑轨和上面页面都不动，只有下面镜头区动。
+   滑轨用 position:sticky 吸在视口顶部，拖动时滑轨和上面页面都不动，只有下面镜头区动。
    renderDraft 会整体重渲染草稿列表，所以滑轨位置记在 scrubValue 变量里，渲染时恢复；
    手动滚动/点镜头行会同步滑轨，但拖动时拖动优先（scrubDragging 为 true 时不同步）。
    滑轨两边的 ‹ › 按钮点一下前后移动一个镜头，到头自动禁用。 */
@@ -763,8 +763,6 @@ function updateScrubber(){
   box.style.display = 'flex';
   /* 有镜头但视频文件没加载（刷新后续跑草稿、还没重选文件）时，提示重选文件后再定位 */
   if(hint) hint.style.display = (!currentVideoFile || !player.src) ? 'block' : 'none';
-  /* 吸顶位置按实际导航高度算（窄屏导航换行变高时也不会盖住导航） */
-  box.style.top = (((document.querySelector('nav') || {}).offsetHeight) || 0) + 'px';
   scrubValue = Math.min(Math.max(scrubValue || 1, 1), n);
   range.max = n;
   range.value = scrubValue;
