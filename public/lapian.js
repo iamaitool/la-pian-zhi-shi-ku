@@ -82,7 +82,7 @@
     if(raw!==el('Text').value)return;
     preview={doc,...p};
     msg('校验通过');
-    el('Stats').textContent=[p.title,p.status==='complete'?'完整':p.status==='partial'?'部分分析':'独立文件',p.shots+' 镜',p.cards+' 条知识',p.gaps+' 处时间缺口'].join(' · ')+'\n'+String(doc.summary||doc.shots?.[0]?.content||doc[0]?.title||'').slice(0,320);
+    el('Stats').textContent=[p.title,p.status==='complete'?'完整':p.status==='partial'?'部分分析':'独立文件',p.shots+' 镜',p.cards+' 条知识',(doc.report?.length||0)+' 节报告',p.gaps+' 处时间缺口'].join(' · ')+'\n'+String(doc.summary||doc.shots?.[0]?.content||doc[0]?.title||'').slice(0,320);
     el('Save').disabled=false;
   }
   action('Preview',inspect);
@@ -93,7 +93,7 @@
     try{
       const r=await request('imports',post(p.doc,p.id));
       const a=r.added;
-      const receipt='已入库 · 新增 '+a.shots+' 镜、'+a.cards+' 条知识 · 跳过 '+(r.shots+r.cards-a.shots-a.cards)+' 条 · '+r.id.slice(0,12);
+      const receipt='已入库 · 新增 '+a.shots+' 镜、'+a.cards+' 条知识 · 跳过 '+(r.shots+r.cards-a.shots-a.cards)+' 条基础记录 · 更新扩展分析 '+(a.enriched||0)+' 条 · '+r.id.slice(0,12);
       preview=null;msg(receipt);
       try{await history();await refreshData();renderShots();renderKnowledge();refreshDbSize()}
       catch{msg(receipt+' · 页面刷新失败，请刷新查看')}

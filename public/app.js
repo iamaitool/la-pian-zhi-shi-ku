@@ -135,7 +135,7 @@ async function refreshData() {
   const [shots, knowledge, history] = await Promise.all([
     api('/api/shots'), api('/api/knowledge'), api('/api/storyboards'),
   ]);
-  db.shots = shots; db.knowledge = knowledge; db.history = history;
+  db.shots = shots; db.knowledge = knowledge; Works.categories(); db.history = history;
 }
 let aiConfigured = false; /* 服务端 AI 是否已配置（由健康检查更新）；未配置时提炼直接用本地模板，不发 AI 请求 */
 async function refreshHealth() {
@@ -170,7 +170,7 @@ function shotCard(s, i){
       <span class="kbd">${esc(s.dialogue||'')}</span></div>
       <div class="row"><button data-edit-shot="${esc(s.id)}">编辑</button><button data-del-shot="${esc(s.id)}">删除</button><button data-extract="${esc(s.id)}" ${extracted ? 'disabled' : ''}>${extracted ? '已提炼 ✓' : '提炼到知识库'}</button></div>
     </div>
-    <table style="margin-top:10px">${rows}</table>
+    <table style="margin-top:10px">${rows}</table>${Works.extra(s)}
   </article>`;
 }
 /* ---- 从一条拉片生成知识库条目（单条提炼、批量存入、草稿存知识库共用，保证一致） ----
@@ -232,7 +232,7 @@ function isExtracted(s){
 function filteredShots(){
   const q = (document.getElementById('shotSearch').value||'').toLowerCase();
   const em = document.getElementById('shotFilterEmotion').value;
-  return db.shots.filter(s => (!em || String(s.emotion).split(/[、，,／/|\s]+/).includes(em)) && (!q || [s.title,s.content,s.dialogue,s.shotSize,s.emotion,s.why,s.start,s.movement,s.transition].join(' ').toLowerCase().includes(q)));
+  return db.shots.filter(s => (!em || String(s.emotion).split(/[、，,／/|\s]+/).includes(em)) && (!q || [s.title,s.content,s.dialogue,s.shotSize,s.emotion,s.why,s.start,s.movement,s.transition,s.composition,s.lighting,s.montage,Works.text(s.deep?.analysis)].join(' ').toLowerCase().includes(q)));
 }
 function renderShots(){
   const list = filteredShots();
@@ -310,16 +310,16 @@ document.getElementById('shotList').addEventListener('click', async e => {
 function renderKnowledge(){
   const q = (document.getElementById('knowSearch').value||'').toLowerCase();
   const em = document.getElementById('knowFilterEmotion').value;
-  const list = db.knowledge.filter(k => (!em || String(k.emotion).split(/[、，,／/|\s]+/).includes(em)) && (!q || [k.title,k.desc,k.scene,k.rhythm,(k.tags||[]).join(' ')].join(' ').toLowerCase().includes(q)));
+  const list = db.knowledge.filter(k => (!document.getElementById("category").value || k.deep?.category===document.getElementById("category").value) && (!em || String(k.emotion).split(/[、，,／/|\s]+/).includes(em)) && (!q || [k.title,k.desc,Works.text(k.deep),k.scene,k.rhythm,(k.tags||[]).join(' ')].join(' ').toLowerCase().includes(q)));
   document.getElementById('knowCount').textContent = `共 ${db.knowledge.length} 条`;
   /* 知识库为空时禁用导出按钮，避免下载空文件 */
   document.getElementById('knowExportTxt').disabled = !db.knowledge.length;
   document.getElementById('knowExportMd').disabled = !db.knowledge.length;
-  document.getElementById('knowList').innerHTML = list.length ? list.map(k=>`<article class="shot">
+  document.getElementById('knowList').innerHTML = list.length ? list.map(k=>`<article class="shot" data-id="${esc(k.id)}">
     <strong>${esc(k.title)}</strong>${k.sample?' <span class="badge">示例</span>':''}<br>
     <span class="kbd">情绪 ${esc(k.emotion)} · 场景 ${esc(k.scene||'—')} · 节奏 ${esc(k.rhythm)}</span><br>
     ${(k.tags||[]).map(t=>`<span class="tag">${esc(t)}</span>`).join('')}
-    <p>${esc(k.desc||'')}</p>
+    <p>${esc(k.desc||'')}</p>${Works.extra(k)}
     <div class="row"><button data-edit-know="${esc(k.id)}">编辑</button><button data-del-know="${esc(k.id)}">删除</button></div>
   </article>`).join('') : '<p class="muted">没有符合条件的规律。</p>';
 }
@@ -333,13 +333,13 @@ function knowledgeMetaLine(k){ const parts=[]; if(k.emotion) parts.push('情绪�
 function knowledgeToTxt(){
   const date=new Date().toISOString().slice(0,10);
   return `视听语言知识库（共 ${db.knowledge.length} 条，导出于 ${date}）\n\n` + db.knowledge.map(k=>
-    ['【'+k.title+'】', knowledgeMetaLine(k), (k.tags||[]).length ? '标签：'+k.tags.join('、') : '', k.desc||''].filter(Boolean).join('\n')
+    ['【'+k.title+'】', knowledgeMetaLine(k), (k.tags||[]).length ? '标签：'+k.tags.join('、') : '', k.desc||'',Works.text(k.deep)].filter(Boolean).join('\n')
   ).join('\n\n----------------\n\n');
 }
 function knowledgeToMd(){
   const date=new Date().toISOString().slice(0,10);
   return `# 视听语言知识库\n\n共 ${db.knowledge.length} 条，导出于 ${date}\n\n` + db.knowledge.map(k=>
-    ['## '+k.title, knowledgeMetaLine(k), (k.tags||[]).length ? '标签：'+k.tags.map(t=>'`'+t+'`').join(' ') : '', k.desc||''].filter(Boolean).join('\n\n')
+    ['## '+k.title, knowledgeMetaLine(k), (k.tags||[]).length ? '标签：'+k.tags.map(t=>'`'+t+'`').join(' ') : '', k.desc||'',Works.text(k.deep)].filter(Boolean).join('\n\n')
   ).join('\n\n---\n\n');
 }
 document.getElementById('knowExportTxt').addEventListener('click', () => { if(!db.knowledge.length) return alert('知识库是空的，没有可导出的规律。'); downloadTextFile(knowledgeExportName('txt'), knowledgeToTxt(), 'text/plain;charset=utf-8'); });
@@ -416,7 +416,7 @@ document.getElementById('sbGenerate').addEventListener('click', async () => {
     await refreshData(); renderHistory();
   };
   try {
-    const out = await aiApi('/api/ai/storyboard', { script, emotion, sceneType: scene, rhythm, knowledge: db.knowledge });
+    const out = await aiApi('/api/ai/storyboard', { script, emotion, sceneType: scene, rhythm, knowledge: db.knowledge.map(k=>({...k,desc:[k.desc,Works.text(k.deep)].filter(Boolean).join("\n")})) });
     const rows = out.shots || [];
     renderStoryboardResult(rows);
     await saveHistory(rows);
@@ -425,7 +425,7 @@ document.getElementById('sbGenerate').addEventListener('click', async () => {
     if (/AI 未配置/.test(msg)) { alert(msg); return; } /* AI 未配置：明确提示，不编造、不生成 */
     /* AI 调用失败（超时/服务异常）：用本地规则按同一套加权打分直接生成，并明确标注不是 AI 结果 */
     try {
-      const rows = generateStoryboardLocal({ script, emotion, scene, rhythm, knowledge: db.knowledge });
+      const rows = generateStoryboardLocal({ script, emotion, scene, rhythm, knowledge: db.knowledge.map(k=>({...k,desc:[k.desc,Works.text(k.deep)].filter(Boolean).join("\n")})) });
       renderStoryboardResult(rows, '本地规则生成：AI 调用失败（' + msg.slice(0, 80) + '），已按知识库加权匹配（情绪+3、场景+2、节奏+2、为什么+3）直接生成，未经 AI 润色；提示词为模板拼装，请自行调整。');
       await saveHistory(rows);
     } catch (e2) { alert('生成失败：' + msg); }

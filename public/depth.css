@@ -1,0 +1,8 @@
+#workResults{max-width:960px;margin:auto}
+#workResults article{border-top:1px solid #a0a6b744;padding:12px 0}
+#workResults p,.depth p,#knowList p{white-space:pre-line;line-height:1.85;overflow-wrap:anywhere}
+#workResults button,.depth button{margin:4px;white-space:normal;text-align:left}
+#workResults summary,.depth summary{cursor:pointer;font-weight:600;padding:12px 0}
+.depth{padding:4px 14px;background:#638cbd0d;border-left:3px solid #518e92;border-radius:5px}
+#workSearch{min-width:160px;flex:1}
+nav{flex-wrap:wrap}

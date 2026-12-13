@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>拉片知识库</title>
 <link rel="stylesheet" href="styles.css">
-</head>
+<link rel="stylesheet" href="depth.css"></head>
 <body>
 <header>
   <h1>拉片知识库</h1>
@@ -15,16 +15,20 @@
 <nav>
   <button data-page="import">视频导入</button>
   <button data-page="json">AI 拉片导入</button>
+  <button data-page="works">作品分析库</button>
   <button data-page="shots" class="active">拉片库</button>
   <button data-page="knowledge">视听语言知识库</button>
   <button data-page="storyboard">剧本转分镜</button>
 </nav>
 <main>
+  <section class="page" id="page-works"><div class="card"><h2>作品分析库</h2>
+  <form id="workQuery" class="row"><input id="workSearch" placeholder="搜索片名、报告正文或创作方法" aria-label="检索作品"><button>搜索报告</button></form>
+  <p class="muted">仅授权后查看最新深度报告。历史版本可在 AI 拉片导入下载。</p></div><div id="workResults"></div></section>
   <section id="page-json" class="page">
     <div class="card">
       <h2>AI 拉片专家 · JSON 导入</h2>
       <p>推荐选择 master.json，镜头与知识卡会一起存入，原始分析留在下方档案。也支持单独导入 shots.json 或 knowledge.json。</p>
-      <p style="color:#b86426">镜头与知识卡写入后公开可读写。原始档案仅授权后可查看。相同记录会跳过，不覆盖手动修改。</p>
+      <p style="color:#b86426">镜头与知识卡写入后公开可读写。原始档案仅授权后可查看。深度版附加分析及关键帧也公开。相同基础记录会跳过，不覆盖手动修改。</p>
       <p id="lpMsg" role="status" aria-live="polite"></p>
       <form id="lpLogin" hidden>
         <p>首次使用请从 Render 的 Environment 复制 LAPIAN_ACCESS_KEY。此浏览器授权 30 天。</p>
@@ -88,7 +92,7 @@
     <div class="card">
       <h2>视听语言知识库 <span class="muted" id="knowCount"></span> <button type="button" class="help-btn" data-help="knowledge" aria-label="知识库帮助">?</button></h2>
       <div class="row">
-        <input id="knowSearch" placeholder="搜索规律 / 标签…" style="flex:1;min-width:220px">
+        <select id="category" aria-label="知识分类"><option value="">全部分类</option></select><input id="knowSearch" placeholder="搜索规律 / 标签…" style="flex:1;min-width:220px">
         <select id="knowFilterEmotion" style="width:160px"></select>
         <button type="button" id="knowExportTxt">一键导出 TXT</button>
         <button type="button" id="knowExportMd">一键导出 MD</button>
@@ -218,7 +222,8 @@
 
 <div id="hoverPreview"><img alt="关键帧大图"><div class="meta"></div></div>
 <script src="/match.js"></script>
-<script src="app.js"></script>
+<script src="works.js"></script>
+<script src="app.js?v=deep1"></script>
 <script src="lapian.js"></script>
 </body>
 </html>

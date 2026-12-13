@@ -20,3 +20,20 @@ test('invalid times, references, audio and unsupported files fail before inserti
     {...data,shots:[{...data.shots[0],music:'有音乐'}]},{...data,range:[0,2200]}])assert.throws(()=>plan(x));
   assert.deepEqual(plan({...data,range:[0,2200],status:'partial'}).gaps,[[2100,2200]]);
 });
+test('deep analysis keeps existing keys and excludes private report from public projection',()=>{
+ const d=structuredClone(data);
+ d.profile='deep/1';
+ d.scenes=[{summary:'等待',shots:['S1']}];
+ d.report='作品概况 传播与观众 黄金三秒 角色设计 叙事结构 情绪曲线 镜头语言 剪辑节奏 声音设计 色彩光影 材质风格 道具叙事 创作公式 视频提示词 原创迁移'.split(' ').map(title=>({title,body:'private'}));
+ const fill=names=>Object.fromEntries(names.split(' ').map(k=>[k,k]));
+ Object.assign(d.shots[0],fill('composition lighting action emotion transition montage'),{detail:fill('psychology alternative reuse prompt')});
+ d.knowledge[0].detail=fill('category principle example psychology condition mistake formula transfer camera sound prompt');
+ const p=plan(d);
+ assert.deepEqual(p.details.map(x=>x.id),[plan(data).rows[0].id,plan(data).knowledge[0].id]);
+ assert.deepEqual(p.details[1].data.refs,[p.rows[0].id]);
+ assert.ok(!JSON.stringify(p.details).includes('private'));
+ assert.equal(p.id,plan(structuredClone(d)).id);
+ assert.throws(()=>plan({...d,report:d.report.slice(1)}),/作品概况/);
+ assert.throws(()=>plan({...d,scenes:[]}),/场景/);
+ delete d.knowledge[0].detail.prompt;assert.throws(()=>plan(d));
+});
