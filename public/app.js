@@ -621,7 +621,7 @@ async function detectShots(fromSec, opts){
   document.getElementById('cancelImport').disabled=true;
 }
 function showResume(){ document.getElementById('resumeImport').style.display='inline-block'; document.getElementById('discardDraft').style.display='inline-block';
-  const st=document.getElementById('importStatus'); st.style.display='block'; st.textContent='导入在“'+(db.draft&&db.draft.phase)+'”中断，已自动保存草稿，点“继续导入 / 恢复”可从断点接着跑。'; }
+  const st=document.getElementById('importStatus'); st.style.display='block'; st.textContent='草稿保留了 '+(db.draft?.shots?.length||0)+' 个镜头。若视频未加载，请重新选择原片，再点“继续导入 / 恢复”。'; }
 function seekTo(t){ return new Promise(res => { player.onseeked = () => res(); player.currentTime = Math.min(t, (player.duration||t)-0.01); setTimeout(res, 800); }); }
 
 /* ---- drafts ---- */

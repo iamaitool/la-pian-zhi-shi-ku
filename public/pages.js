@@ -8,11 +8,12 @@ const Pages=(()=>{
    return new URLSearchParams({page,q:el(prefix+'Search')?.value||'',em:el(prefix+'FilterEmotion')?.value||'',cat:k==='knowledge'?el('category').value:''});
  }
  function summary(k,r,i){
+   const preview=k==='knowledge'?String(r.preview||'').split(/\n(?:提示词|来源) · /)[0]:r.preview;
    const meta=[r.shot_size,r.category,r.emotion].filter(Boolean).map(x=>'<span class="chip">'+esc(x)+'</span>').join('');
    return `<article class="shot compact"><button type="button" class="openRecord" aria-expanded="false" data-record="${esc(r.id)}">
      <span class="num">${String(i).padStart(2,'0')}</span>
      <span><span class="line"><b>${esc(r.title)}</b>${k==='shots'?'<time>'+esc(r.start)+' · '+esc(r.duration)+' 秒</time>':''}${meta}</span>
-     <em>${esc(r.preview||'展开查看完整记录')}</em></span>
+     <em>${esc(preview||'展开查看完整记录')}</em></span>
      <span class="more">查看详情 ↓</span></button><div hidden></div></article>`;
  }
  function controls(k,page,total){
