@@ -31,7 +31,7 @@
         <div class="row"><input id="lpKey" autocomplete="off" type="password" placeholder="导入访问码" required><button class="primary">授权导入</button></div>
       </form>
       <div id="lpPanel" hidden>
-        <div class="row"><input id="lpFile" type="file" accept=".json,application/json" aria-label="选择 JSON 文件"><button id="lpLogout">退出授权</button></div>
+        <div class="row"><input id="lpFile" type="file" accept=".json,application/json" aria-label="选择 JSON 文件"><button id="lpCheck">验证入库（自动回滚）</button><button id="lpLogout">退出授权</button></div>
         <textarea id="lpText" rows="6" style="width:100%;margin:14px 0" placeholder="也可以在此粘贴 JSON，单次最多 3 MB" aria-label="拉片 JSON"></textarea>
         <div class="row"><button id="lpPreview">校验并预览</button><button id="lpSave" class="primary" disabled>确认写入 Neon</button><button id="lpClear">清空输入</button></div>
         <p id="lpStats" style="white-space:pre-wrap;overflow-wrap:anywhere"></p>

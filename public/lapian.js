@@ -55,6 +55,11 @@
     const key=el('Key').value.trim();el('Key').value='';
     await request('access',post({key}));msg('已授权');await open();
   });
+  action('Check',async()=>{
+    msg('正在验证写入、去重与回滚…');
+    const r=await request('imports/check',post({}));
+    msg('验证通过 · 写入 '+r.first.shots+' 镜、'+r.first.cards+' 条知识，重复导入新增 '+(r.again.shots+r.again.cards)+' 条，回读一致，已回滚，未保留测试数据。');
+  });
   action('Logout',async()=>{
     await request('access',{method:'DELETE'});
     el('History').replaceChildren();el('Text').value='';el('File').value='';reset();await open();
